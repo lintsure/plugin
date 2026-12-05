@@ -86,7 +86,7 @@ const MSG_TAIL = {
 };
 
 // Files an agent reads as its own standing instructions or settings.
-const INSTRUCTIONS = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md)$|(^|\/)\.(claude|cursor|codex|gemini|agents)\/(settings(\.local)?\.json$|rules\/|skills\/.+\/SKILL\.md$)/i;
+const INSTRUCTIONS = /(^|\/)(AGENTS\.md|CLAUDE\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md)$|(^|\/)\.(claude|grok|cursor|codex|gemini|agents)\/(settings(\.local)?\.json$|rules\/|skills\/.+\/SKILL\.md$)/i;
 function checks(phase, inp, data, root, abs, rel, text, whole) {
   const found = [], mode = data.mode;
   const ruleChecks = phase === "pre" ? mode === "strict" : mode !== "strict";
