@@ -11,7 +11,10 @@
         { "type": "command", "command": "node \"${extensionPath}/hooks/agents.mjs\" gemini threat", "timeout": 10000 }
       ] }
     ],
-    "AfterTool": [{ "matcher": "write_file|replace", "hooks": [{ "type": "command", "command": "node \"${extensionPath}/hooks/agents.mjs\" gemini drift", "timeout": 15000 }] }],
+    "AfterTool": [
+      { "matcher": "write_file|replace", "hooks": [{ "type": "command", "command": "node \"${extensionPath}/hooks/agents.mjs\" gemini drift", "timeout": 15000 }] },
+      { "hooks": [{ "type": "command", "command": "node \"${extensionPath}/hooks/agents.mjs\" gemini loop", "timeout": 10000 }] }
+    ],
     "AfterAgent": [{ "hooks": [{ "type": "command", "command": "node \"${extensionPath}/hooks/agents.mjs\" gemini end", "timeout": 120000 }] }]
   }
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Lintsure guards for Codex: the same Danger, Threat and Drift guards, memory and end-of-task scan as the Claude Code plugin.",
+  "description": "Lintsure guards for Codex: the same Danger, Threat, Drift and Loop guards, memory and end-of-task scan as the Claude Code plugin.",
   "hooks": {
     "SessionStart": [{ "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex remember" }] }],
     "PreToolUse": [
@@ -12,7 +12,10 @@
         { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex threat" }
       ] }
     ],
-    "PostToolUse": [{ "matcher": "apply_patch", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex drift" }] }],
+    "PostToolUse": [
+      { "matcher": "apply_patch", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex drift" }] },
+      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex loop" }] }
+    ],
     "Stop": [{ "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex end" }] }]
   }
 }

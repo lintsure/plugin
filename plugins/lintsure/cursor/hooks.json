@@ -10,7 +10,10 @@
       { "command": "node hooks/cursor.mjs drift", "matcher": "Write", "timeout": 15 },
       { "command": "node hooks/cursor.mjs threat", "matcher": "Write", "timeout": 10 }
     ],
-    "postToolUse": [{ "command": "node hooks/cursor.mjs drift", "matcher": "Write", "timeout": 15 }],
+    "postToolUse": [
+      { "command": "node hooks/cursor.mjs drift", "matcher": "Write", "timeout": 15 },
+      { "command": "node hooks/cursor.mjs loop", "timeout": 10 }
+    ],
     "stop": [{ "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/cursor.mjs\" end", "timeout": 120 }]
   }
 }

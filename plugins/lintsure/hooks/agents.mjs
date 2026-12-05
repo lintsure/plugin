@@ -1,5 +1,5 @@
 // Lintsure for Gemini CLI and Codex: the same guards Claude Code runs, through one small adapter per agent.
-// Usage in the agent's hooks config: `node <plugin>/hooks/agents.mjs <gemini|codex> <danger|threat|drift|remember|end>`.
+// Usage in the agent's hooks config: `node <plugin>/hooks/agents.mjs <gemini|codex> <danger|threat|drift|loop|remember|end>`.
 // Each adapter turns the agent's event into the shape the guards read, runs the guard (once per file for multi-file
 // edits), and turns the answer back. Silent on any error, like every Lintsure hook.
 import { readFileSync } from "node:fs";
@@ -65,7 +65,11 @@ export function toAgentOutput(agent, event, outs) {
 export function handle(agent, guard, ev) {
   const file = GUARDS[guard];
   if (!file || !SHELL[agent]) return null;
-  const inputs = toGuardInputs(agent, ev);
+  const post = ev.hook_event_name === (agent === "gemini" ? "AfterTool" : "PostToolUse");
+  if (guard === "loop" && !post) return null; // Loop counts finished calls only
+  let inputs = toGuardInputs(agent, ev);
+  // Loop counts every tool, so a call with no guard mapping (a read, a search) still goes in, as it is.
+  if (!inputs.length && guard === "loop" && ev.tool_name) inputs = [{ cwd: ev.cwd || process.cwd(), session_id: ev.session_id || agent, hook_event_name: "PostToolUse", tool_name: ev.tool_name, tool_input: ev.tool_input || {} }];
   if (!inputs.length) return null;
   return toAgentOutput(agent, ev.hook_event_name, inputs.map((i) => runGuard(file, i)));
 }
