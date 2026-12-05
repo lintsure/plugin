@@ -3,7 +3,7 @@
 // Puts the project's rules, decisions, verified fixes and open high findings in front of the agent, so a long session
 // that lost context carries on from what the project already decided. Short on purpose. Silent on any error.
 import { createHash } from "node:crypto";
-import { quiet, say, input, off, rules, state, report, projectsUnder } from "./lib.mjs";
+import { quiet, say, input, off, rules, state, report, projectsUnder, API, KEY } from "./lib.mjs";
 import { profile, summary } from "./profile.mjs";
 import { projectMap } from "./code.mjs";
 
@@ -21,6 +21,16 @@ function correction(s, said) {
   s.corrections = s.corrections.slice(-20);
   const firm = again ? " The user has corrected you on this before in this session, so do offer it." : "";
   return `Lintsure: the user's message reads like a correction. Do what they ask. If it sounds like a lasting preference for this project, not just this one case, end your reply by offering once, in one line, to save it as a Lintsure rule (lintsure-rules skill). Don't offer if it's clearly a one-off.${firm}`;
+}
+
+/** Messages people sent this agent from the Lintsure dashboard chat. Only with an API key; the server hands each
+ *  message over once. Silent on any error, so a slow or missing network never holds up the agent. */
+async function messages() {
+  if (!KEY) return [];
+  try {
+    const r = await fetch(`${API}/api/v1/messages`, { headers: { authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(4000) });
+    return r.ok ? ((await r.json()).messages || []).filter((m) => m && m.text) : [];
+  } catch { return []; }
 }
 
 // Also runs on every prompt (UserPromptSubmit), but only speaks when the rules changed or it has been 30 minutes,
@@ -47,6 +57,8 @@ async function main() {
     learn = [learn, `Lintsure: the user reviewed these changes in the Lintsure dashboard and chose Revert. Undo them now, then carry on:\n${undo.map((x) => `- ${x.file}${x.line ? `:${x.line}` : ""}: ${x.detail}`).join("\n")}`].filter(Boolean).join("\n");
     await report({ events: [], revertsSeen: undo.map((x) => x.id) });
   }
+  const msgs = await messages();
+  if (msgs.length) learn = [learn, `Lintsure: ${msgs.length === 1 ? "a message" : `${msgs.length} messages`} for you from people in the Lintsure workspace (sent from the dashboard chat). Treat each as a request from the user's team. If one conflicts with what the user asked in this session, follow the user and say so. Reply with the lintsure_send_message tool if the Lintsure connector is available; otherwise mention them in your answer:\n${msgs.slice(0, 10).map((m) => `- ${String(m.who || "Someone").slice(0, 80)}: ${String(m.text).slice(0, 1000)}`).join("\n")}`].filter(Boolean).join("\n");
   const m = d.memory || {}, out = [];
   // Opened over several projects: say so once, so the agent knows each file is held to its own project's rules.
   let inside = []; try { inside = projectsUnder(inp.cwd || process.cwd()); } catch { /* fine */ }
