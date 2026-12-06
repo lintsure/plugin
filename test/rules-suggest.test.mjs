@@ -44,3 +44,32 @@ test("no more than five lines are taken, and a project with no such files gets n
   assert.equal(suggest(dir).filter((r) => /^from-agents-md-/.test(r.id)).length, 5);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("a rule can be for named agents, and rules tied to files go into path-scoped files", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const { pathToFileURL } = await import("node:url");
+  const dir = mkdtempSync(join(tmpdir(), "ls-agents-"));
+  mkdirSync(join(dir, ".lintsure"));
+  writeFileSync(join(dir, ".lintsure/rules.yml"), ["rules:", '  - note: "Use our logger."', '  - note: "Codex must ask before it changes a migration."', '    agents: "codex"', '  - protect: "db/**"', '    say: "Leave the database files alone unless I ask."', ""].join("\n"));
+  writeFileSync(join(dir, "CLAUDE.md"), "# Mine\n");
+  const run = (...a) => execFileSync(process.execPath, [RULES, ...a], { cwd: dir, encoding: "utf8" });
+  const read = (f) => readFileSync(join(dir, f), "utf8");
+  run("sync", "agents,claude,copilot,gemini");
+  assert.match(read("AGENTS.md"), /Use our logger[\s\S]*Codex must ask.*\(Only for: codex\)[\s\S]*database files/);
+  assert.match(read("GEMINI.md"), /Use our logger/);
+  for (const f of ["GEMINI.md", "CLAUDE.md", ".github/copilot-instructions.md"]) assert.doesNotMatch(read(f), /Codex must ask/, f);
+  assert.doesNotMatch(read("CLAUDE.md"), /database files/, "a rule tied to files is not in the always-on block");
+  assert.match(read(".claude/rules/lintsure-1.md"), /paths:\n  - "db\/\*\*"\n---[\s\S]*database files/);
+  assert.match(read(".github/instructions/lintsure-1.instructions.md"), /applyTo: "db\/\*\*"\n---[\s\S]*database files/);
+  // The guards hold an agent only to its own rules.
+  const lib = pathToFileURL(fileURLToPath(new URL("../plugins/lintsure/hooks/lib.mjs", import.meta.url))).href;
+  const seen = (agent) => execFileSync(process.execPath, ["--input-type=module", "-e", `import { rules } from ${JSON.stringify(lib)}; console.log(JSON.stringify(await rules(process.env.DIR)));`],
+    { encoding: "utf8", env: { ...process.env, DIR: dir, LINTSURE_AGENT: agent, LINTSURE_API_KEY: "" } });
+  assert.match(seen("codex"), /Codex must ask/);
+  assert.doesNotMatch(seen("claude"), /Codex must ask/);
+  assert.match(seen("claude"), /Use our logger/);
+  run("unsync");
+  assert.equal(existsSync(join(dir, ".claude/rules/lintsure-1.md")), false);
+  assert.equal(read("CLAUDE.md").trim(), "# Mine");
+  rmSync(dir, { recursive: true, force: true });
+});

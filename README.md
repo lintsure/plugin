@@ -2,7 +2,7 @@
 
 **Catch your AI coding agent's mistakes before they ship.**
 
-Open-source guardrails for Claude Code, plus Cursor, Gemini CLI and Codex through adapters. Lintsure keeps your agent working to the rules you set in `.lintsure/rules.yml`, asks you before destructive commands run, and checks the code it writes against the security and compliance standards you connect: OWASP, GDPR, the EU AI Act and more. Everything runs on your machine and sends nothing to lintsure.com. A hosted workspace (beta) is optional and only used when you add an API key.
+Open-source guardrails for Claude Code and Grok Build, plus Gemini CLI and Codex through adapters. Lintsure keeps your agent working to the rules you set in `.lintsure/rules.yml`, asks you before destructive commands run, and checks the code it writes against the security and compliance standards you connect: OWASP, GDPR, the EU AI Act and more. Everything runs on your machine and sends nothing to lintsure.com. A hosted workspace (beta) is optional and only used when you add an API key.
 
 **What it does in a session**
 
@@ -20,7 +20,7 @@ Open-source guardrails for Claude Code, plus Cursor, Gemini CLI and Codex throug
 
 The guards are deterministic pattern checks, not an AI model: fast, the same every time. They are seatbelts, not a sandbox. Not an audit or legal advice.
 
-**Other agents.** The same guards run in Cursor (`cursor/hooks.json`), Gemini CLI (`gemini/hooks.json`) and Codex (`codex/hooks.json`) through small adapters, so every agent checks the same things.
+**Other agents.** Grok Build loads this plugin as it is and runs the same hooks. Gemini CLI (`gemini/hooks.json`) and Codex (`codex/hooks.json`) run the same guards through small adapters, so every agent checks the same things.
 
 **Skills in other agents.** The skills are standard `SKILL.md` folders. From a clone of this repo, one command copies them to every agent it finds (Codex and OpenCode in `~/.agents/skills`, Codex in `~/.codex/skills`, Gemini CLI in `~/.gemini/skills`):
 
@@ -60,9 +60,11 @@ gemini extensions install https://github.com/lintsure/plugin
 codex plugin marketplace add lintsure/plugin
 ```
 
-**Cursor:** use the CLI line above, or add `https://github.com/lintsure/plugin` as a team marketplace in Customize.
+**Grok Build** reads Claude Code plugins on its own, so a Lintsure plugin installed for Claude Code already runs there. Without Claude Code, add `lintsure/plugin` as a marketplace from `/marketplace` in Grok Build and install Lintsure.
 
-The guards for Cursor, Codex and Gemini CLI are new. Tell us if one misbehaves.
+In Grok Build the guards still block a risky command or edit (an "ask" becomes a refusal that tells the agent to ask you), and the Loop and Drift Guard notes reach the agent. Grok Build doesn't show the agent what a hook prints at session start or on each prompt, so Memory's rules and dashboard messages don't reach it there. Run `rules.mjs sync` from the rules skill to write your rules to `.grok/rules/lintsure.md`, which Grok Build reads at the start of each session.
+
+The guards for Grok Build, Codex and Gemini CLI are new. Tell us if one misbehaves.
 
 **Local (no account):** that's it. Without `LINTSURE_API_KEY`, nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Package Guard looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
 

@@ -2,9 +2,17 @@
 // Usage in the agent's hooks config: `node <plugin>/hooks/agents.mjs <gemini|codex> <danger|threat|drift|loop|remember|end>`.
 // Each adapter turns the agent's event into the shape the guards read, runs the guard (once per file for multi-file
 // edits), and turns the answer back. Silent on any error, like every Lintsure hook.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runGuard, GUARDS } from "./cursor.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const GUARDS = { danger: "danger.mjs", threat: "threat.mjs", drift: "drift-guard.mjs", remember: "remember.mjs", end: "end-of-task.mjs", loop: "loop.mjs" };
+export function runGuard(file, input, agent) {
+  const r = spawnSync(process.execPath, [join(here, file)], { input: JSON.stringify(input), encoding: "utf8", timeout: 110_000, env: agent ? { ...process.env, LINTSURE_AGENT: agent } : process.env });
+  try { return r.stdout ? JSON.parse(r.stdout) : null; } catch { return null; }
+}
 
 /** Codex's apply_patch text -> one edit per file: whole new files become Write, changes become MultiEdit. */
 export function parsePatch(patch = "") {
@@ -71,7 +79,7 @@ export function handle(agent, guard, ev) {
   // Loop counts every tool, so a call with no guard mapping (a read, a search) still goes in, as it is.
   if (!inputs.length && guard === "loop" && ev.tool_name) inputs = [{ cwd: ev.cwd || process.cwd(), session_id: ev.session_id || agent, hook_event_name: "PostToolUse", tool_name: ev.tool_name, tool_input: ev.tool_input || {} }];
   if (!inputs.length) return null;
-  return toAgentOutput(agent, ev.hook_event_name, inputs.map((i) => runGuard(file, i)));
+  return toAgentOutput(agent, ev.hook_event_name, inputs.map((i) => runGuard(file, i, agent)));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

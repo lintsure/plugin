@@ -220,14 +220,14 @@ test("switching off a test is noticed even without a rule", () => {
 
 // --- one rules file for every agent ----------------------------------------------------------------------------
 const rulesCli = (root, ...a) => execFileSync("node", [RULES, ...a], { cwd: root, env, encoding: "utf8" });
-test("sync writes the rules to AGENTS.md and Cursor and keeps the user's own text", () => {
+test("sync writes the rules to AGENTS.md and Grok Build and keeps the user's own text", () => {
   const f = fixture();
   f.w("AGENTS.md", "# How we work\n\nRun npm test before you finish.\n");
   rulesCli(f.root, "sync");
   const agents = readFileSync(join(f.root, "AGENTS.md"), "utf8");
   assert.match(agents, /^# How we work\n\nRun npm test before you finish\./);
   assert.match(agents, /<!-- lintsure:rules:start -->[\s\S]*Don't change migrations that already ran\. \(Files: migrations\/\*\*\)[\s\S]*<!-- lintsure:rules:end -->/);
-  assert.match(readFileSync(join(f.root, ".cursor/rules/lintsure.mdc"), "utf8"), /alwaysApply: true[\s\S]*Never skip tests/);
+  assert.match(readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8"), /Project rules from Lintsure[\s\S]*Never skip tests/);
   f.done();
 });
 test("syncing twice changes nothing, and Copilot and CLAUDE.md are only touched when they exist", () => {
@@ -245,7 +245,7 @@ test("a new rule updates the files that already carry the rules", () => {
   rulesCli(f.root, "sync", "agents");
   rulesCli(f.root, "write", JSON.stringify([{ kind: "note", text: "Prices are stored in cents." }]));
   assert.match(readFileSync(join(f.root, "AGENTS.md"), "utf8"), /Prices are stored in cents\./);
-  assert.throws(() => readFileSync(join(f.root, ".cursor/rules/lintsure.mdc")), "Cursor wasn't synced before, so it isn't created now");
+  assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")), "Grok Build wasn't synced before, so it isn't created now");
   f.done();
 });
 test("unsync takes only Lintsure's part out", () => {
@@ -256,7 +256,7 @@ test("unsync takes only Lintsure's part out", () => {
   const after = readFileSync(join(f.root, "AGENTS.md"), "utf8");
   assert.match(after, /^# Ours\n\nKeep this\./);
   assert.doesNotMatch(after, /lintsure:rules/);
-  assert.throws(() => readFileSync(join(f.root, ".cursor/rules/lintsure.mdc")));
+  assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")));
   f.done();
 });
 
@@ -544,37 +544,6 @@ test("the plugin bundles no connection to the hosted workspace", () => {
   const mcp = JSON.parse(readFileSync(join(HOOKS, "..", ".mcp.json"), "utf8"));
   assert.deepEqual(Object.keys(mcp.mcpServers), ["lintsure"]);
   assert.ok(!JSON.stringify(mcp).includes("lintsure.com"));
-});
-
-// ── Cursor adapter: Cursor events reach the same guards and come back in Cursor's format.
-import { toGuardInput, toCursorOutput, handle } from "../plugins/lintsure/hooks/cursor.mjs";
-
-test("cursor: events map onto the guards' input", () => {
-  const sh = toGuardInput({ hook_event_name: "beforeShellExecution", command: "rm -rf ./dist", cwd: "/r", conversation_id: "c1" });
-  assert.deepEqual(sh, { cwd: "/r", session_id: "c1", hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "rm -rf ./dist" } });
-  const w = toGuardInput({ hook_event_name: "postToolUse", tool_name: "Write", tool_input: { file_path: "a.ts", content: "x" }, cwd: "/r" });
-  assert.equal(w.hook_event_name, "PostToolUse"); assert.equal(w.tool_name, "Write"); assert.equal(w.tool_input.content, "x");
-  const m = toGuardInput({ hook_event_name: "preToolUse", tool_name: "Write", tool_input: { file_path: "a.ts", edits: [{ old_string: "a", new_string: "b" }] }, cwd: "/r" });
-  assert.equal(m.tool_name, "MultiEdit");
-  assert.equal(toGuardInput({ hook_event_name: "preToolUse", tool_name: "Read", tool_input: {} }), null);
-  assert.equal(toGuardInput({ hook_event_name: "stop", loop_count: 1, cwd: "/r" }).stop_hook_active, true);
-});
-
-test("cursor: guard answers map onto Cursor's response fields", () => {
-  const ask = { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "why" } };
-  assert.deepEqual(toCursorOutput("beforeShellExecution", ask), { permission: "ask", user_message: "why", agent_message: "why" });
-  assert.deepEqual(toCursorOutput("postToolUse", { hookSpecificOutput: { additionalContext: "note" } }), { additional_context: "note" });
-  assert.deepEqual(toCursorOutput("postToolUse", { decision: "block", reason: "drift" }), { additional_context: "drift" });
-  assert.deepEqual(toCursorOutput("stop", { decision: "block", reason: "2 high" }), { followup_message: "2 high" });
-  assert.equal(toCursorOutput("stop", { systemMessage: "stored" }), null);
-  assert.equal(toCursorOutput("beforeShellExecution", null), null);
-});
-
-test("cursor: the real Danger Guard asks before rm -rf src and stays quiet for ls", () => {
-  const r = handle("danger", { hook_event_name: "beforeShellExecution", command: "rm -rf src", cwd: process.cwd() });
-  assert.equal(r?.permission, "ask");
-  assert.match(r.user_message, /Danger Guard/);
-  assert.equal(handle("danger", { hook_event_name: "beforeShellExecution", command: "ls -la", cwd: process.cwd() }), null);
 });
 
 // ── Gemini CLI and Codex adapters: same guards, each agent's own format.

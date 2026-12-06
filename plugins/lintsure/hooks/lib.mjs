@@ -1,4 +1,5 @@
 // Shared by the Drift Guard hooks: workspace rules and memory, cached briefly so edits stay fast.
+import { inGrok, fromGrok, toGrok } from "./grok.mjs";
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync, statSync, renameSync, existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -13,11 +14,13 @@ const dir = join(tmpdir(), "lintsure-drift");
 const tag = createHash("sha256").update(KEY).digest("hex").slice(0, 12);
 
 export const quiet = () => process.exit(0);
-export const say = (o) => { process.stdout.write(JSON.stringify(o)); process.exit(0); };
+// In Grok Build the answer is translated to its format (grok.mjs); an answer it would ignore is not printed.
+export const say = (o) => { const out = inGrok() ? toGrok(o) : o; if (out) process.stdout.write(JSON.stringify(out)); process.exit(0); };
 // Reports carry a short hash of the session id (never the id itself), so the workspace can group one session's events.
 let SESSION = null, CWD = null;
 export function input() {
   let inp = {}; try { inp = JSON.parse(readFileSync(0, "utf8") || "{}"); } catch { /* empty */ }
+  if (inGrok()) inp = fromGrok(inp);
   if (inp.cwd) CWD = inp.cwd;
   if (inp.session_id) SESSION = createHash("sha256").update(String(inp.session_id)).digest("hex").slice(0, 16);
   if ((process.env.LINTSURE_RECORD || "") === "1") record(inp);
@@ -107,7 +110,8 @@ export function fileRules(root) {
     if (kind === "deps") return { id: `file:${i}`, kind, except, text: say || "Don't add new dependencies without asking." };
     // A note with "when:" (or "in:") globs applies only to those files: it's shown when the agent edits one, not in Memory.
     return { id: `file:${i}`, kind, paths: it.when || it.in || null, text: say };
-  }).filter((r) => r && r.text);
+  // "agents: codex, gemini" keeps a rule to those agents. Without it the rule is for every agent.
+  }).map((r, i) => r && items[i].agents ? { ...r, agents: String(items[i].agents).toLowerCase().split(/[\s,]+/).filter(Boolean) } : r).filter((r) => r && r.text);
   out.mode = items.mode;
   return out;
 }
@@ -115,7 +119,9 @@ export function fileRules(root) {
 /** Rules and memory from the workspace, plus the repo's own rules file. Cached for 60 seconds; a stale copy is used
  *  when the workspace can't be reached, and the file rules work with no workspace at all. */
 export async function rules(root, fresh = false) {
-  const p = project(root), local = fileRules(root);
+  // The adapters for Codex and Gemini CLI name their agent; Grok Build is known by its own variable; the rest is Claude Code.
+  const agent = process.env.LINTSURE_AGENT || (inGrok() ? "grok" : "claude"), every = fileRules(root);
+  const p = project(root), local = Object.assign(every.filter((r) => !r.agents || r.agents.includes(agent)), { mode: every.mode });
   const ws = KEY ? await wsRules(p, fresh) : null;
   // The repo's own mode wins, then the workspace setting, then Guide.
   const mode = local.mode || ws?.mode || "guide";
@@ -139,15 +145,19 @@ export function holdAnswer(data) {
   if (!data?.hold) return null;
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "Lintsure: the workspace circuit breaker is on, so every agent write waits for you. Release it in the Lintsure dashboard (Pause all agents) to let agents work on their own again." } };
 }
+// The workspace sends at most 200 rules. A reply larger than this is not ours or is broken: keep the last good copy.
+const MAX_RULES = 1_000_000;
 /** Workspace rules for a project (needs LINTSURE_API_KEY), cached for 60 seconds. Exported for the end-of-task scan. */
 export async function wsRules(p, fresh) {
   const f = join(dir, `${tag}-rules-${`${p.name}-${p.repo}`.replace(/[^\w-]/g, "")}.json`);
   let cached = null; try { cached = JSON.parse(readFileSync(f, "utf8")); } catch { /* none */ }
   if (cached && !fresh && Date.now() - cached.at < 60_000) return cached.data;
   try {
-    const r = await fetch(`${API}/api/v1/rules?target=${encodeURIComponent(p.name)}${p.repo ? `&repo=${encodeURIComponent(p.repo)}` : ""}`, { headers: H(), signal: AbortSignal.timeout(3000) });
-    if (!r.ok) return cached?.data ?? null;
-    const data = await r.json();
+    const r = await fetch(`${API}/api/v1/rules?target=${encodeURIComponent(p.name)}${p.repo ? `&repo=${encodeURIComponent(p.repo)}` : ""}`, { headers: H(), redirect: "error", signal: AbortSignal.timeout(3000) });
+    if (!r.ok || Number(r.headers.get("content-length")) > MAX_RULES) return cached?.data ?? null;
+    const text = await r.text();
+    if (text.length > MAX_RULES) return cached?.data ?? null;
+    const data = JSON.parse(text);
     try { mkdirSync(dir, { recursive: true }); writeFileSync(f, JSON.stringify({ at: Date.now(), data })); } catch { /* fine */ }
     return data;
   } catch { return cached?.data ?? null; }
@@ -186,7 +196,7 @@ export async function report(body) {
   activity(body.root || CWD || process.cwd(), body);
   if (!KEY) return [];
   try {
-    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), body: JSON.stringify({ ...body, session: SESSION }), signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...body, session: SESSION }), signal: AbortSignal.timeout(3000) });
     return r.ok ? (await r.json()).ids || [] : [];
   } catch { return []; }
 }
