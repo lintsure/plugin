@@ -1,4 +1,4 @@
-# Lintsure for Claude Code
+# Lintsure for Claude Code, Codex, Grok Build (Cursor) & Antigravity (Gemini CLI)
 
 **Catch your AI coding agent's mistakes before they ship.**
 
