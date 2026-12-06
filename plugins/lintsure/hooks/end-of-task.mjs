@@ -91,7 +91,10 @@ async function scanRoot(cwd, input, deeper) {
         env.LINTSURE_WORKSPACE_RULES = f;
       }
     }
-    execSync(`npx -y ${ENGINE} scan "${cwd.replace(/"/g, "")}" --json`, { cwd: out, stdio: "ignore", timeout: 100_000, env });
+    const opt = { cwd: out, stdio: "ignore", timeout: 100_000, env };
+    // A shell is used only on Windows, where npx is a .cmd file and a quoted path cannot start a command.
+    if (process.platform === "win32") execSync(`npx -y ${ENGINE} scan "${cwd.replace(/"/g, "")}" --json`, opt);
+    else execFileSync("npx", ["-y", ENGINE, "scan", cwd, "--json"], opt);
   } catch { /* the CLI exits non-zero when it finds gaps; the report is still written */ }
   try { report = JSON.parse(readFileSync(join(out, "lintsure-report.json"), "utf8")); } catch { rmSync(out, { recursive: true, force: true }); return []; }
   rmSync(out, { recursive: true, force: true });
