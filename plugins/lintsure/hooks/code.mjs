@@ -224,7 +224,7 @@ export function scopeGuard(rel, tool, existed = true) {
   if (existed && RULE_SETTERS.test(rel)) return [{ kind: "scope", decide: true, line: 0, rule: "Change the files that set the rules only when asked", detail: `Edits ${rel}, which sets the rules agents and reviews follow. Every later session and review reads the new text.` }];
   return [];
 }
-export const RULE_SETTERS = /(^|\/)(CLAUDE\.md|AGENTS\.md|REVIEW\.md|CODEOWNERS)$|^\.claude\/(settings(\.local)?\.json|approvals\.ya?ml)$|^\.claude\/skills\/(steward|verify)\/SKILL\.md$|^\.(husky|githooks)\//;
+export const RULE_SETTERS = /(^|\/)(CLAUDE\.md|AGENTS\.md|REVIEW\.md|CODEOWNERS)$|^\.claude\/(settings(\.local)?\.json|approvals\.ya?ml)$|^\.claude\/skills\/(steward|verify)\/SKILL\.md$|^\.(husky|githooks)\/|^\.lintsure\/(rules\.yml|(accepted|confirmed)\.ya?ml|skills\.json|baseline\.json)$/;
 
 // Secret Guard: keys and passwords written into code, tests or config. The finding never contains the secret itself.
 const SECRETS = [

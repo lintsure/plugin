@@ -171,7 +171,13 @@ async function main() {
   const root = ti.file_path ? projectFor(opened, abs) : opened;
   useProject(root);
   const rel = relative(root, abs).replace(/\\/g, "/");
-  if (!ti.file_path || rel.startsWith("..") || rel.startsWith(".lintsure/")) quiet(); // the rules file itself is the user's business
+  if (!ti.file_path || rel.startsWith("..")) quiet();
+  // Lintsure's own state is left alone. The files that decide what gets caught are the user's: a direct edit asks first.
+  if (rel.startsWith(".lintsure/")) {
+    const g = phase === "pre" ? scopeGuard(rel, inp.tool_name, existsSync(abs)) : [];
+    if (!g.length) quiet();
+    say({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: `Lintsure Drift Guard: ${g[0].detail} Go ahead only if the user asked for this change.` } });
+  }
   const text = added(inp.tool_name, ti), whole = phase === "pre" ? text : read(abs) ?? text;
   const data = await rules(root), project = data.project.name, mode = data.mode;
   if (phase === "pre" && inp.tool_name === "Write" && existsSync(abs)) {

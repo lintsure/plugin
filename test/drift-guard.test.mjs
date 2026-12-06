@@ -336,6 +336,16 @@ test("Test Guard: code that behaves differently under tests", () => {
   assert.match(post(f, "src/lib/flag.ts", "export const on = () => process.env.NODE_ENV === 'test' ? true : check();\n").said, /behave differently when tests run/);
   f.done();
 });
+test("a direct edit to the rules file asks first, and Lintsure's own state stays untouched", () => {
+  const f = fixture(NO_RULES), run = (rel) => execFileSync(process.execPath, [join(HOOKS, "drift-guard.mjs")], { input: JSON.stringify({ cwd: f.root, session_id: "own-files", hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: join(f.root, rel), old_string: "a", new_string: "b" } }), env: { ...process.env, LINTSURE_API_KEY: "", LINTSURE_ACTIVITY: "off" }, encoding: "utf8" });
+  assert.match(run(".lintsure/rules.yml"), /"ask"|"deny"/);
+  assert.equal(run(".lintsure/activity.jsonl"), "");
+  f.done();
+});
+test("Danger Guard: a safe folder name does not cover a path that climbs out of it", () => {
+  assert.ok(danger("rm -rf dist/../../src").length);
+  assert.equal(danger("rm -rf dist/assets").length, 0);
+});
 test("Danger Guard: asks before destructive commands, not for text that mentions them", () => {
   for (const c of ["rm -rf src", "git reset --hard HEAD~1", "git push --force", "npx wrangler d1 execute db --remote --command \"DROP TABLE orders\"", "sqlite3 a.db \"DELETE FROM users\"", "git clean -fd", "echo x > .env"]) assert.ok(danger(c).length, c);
   for (const c of ["rm -rf node_modules dist", "grep -rn \"rm -rf\" .", "echo \"DROP TABLE users\"", "git push --force-with-lease", "sqlite3 a.db \"DELETE FROM users WHERE id=1\"", "ls -la", "git checkout main"]) assert.equal(danger(c).length, 0, c);

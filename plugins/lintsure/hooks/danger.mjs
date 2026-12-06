@@ -66,7 +66,7 @@ export function danger(cmd) {
     if (word === "find" && /\s-delete\b|\s-exec(?:dir)?\s+(?:\S*\/)?rm\b/.test(bare)) add("rm", "Deletes every file the search matches, for good.", "Run the find without -delete first to see what it matches.");
     if (word === "rm" && /\s-\w*[rR]/.test(bare)) {
       const targets = bare.split(/\s+/).slice(1).filter((t) => !t.startsWith("-"));
-      if (!targets.length || targets.some((t) => !SAFE_RM.test(t))) add("rm", `Deletes ${targets.join(" ") || "files"} for good, with everything inside.`, "Delete specific files, or move them aside first so you can undo.");
+      if (!targets.length || targets.some((t) => !SAFE_RM.test(t) || t.split("/").includes(".."))) add("rm", `Deletes ${targets.join(" ") || "files"} for good, with everything inside.`, "Delete specific files, or move them aside first so you can undo.");
     }
     if (/^(?:Remove-Item|rd|rmdir)\b/i.test(word) && /-Recurse|\/s\b/i.test(bare)) add("rm", "Deletes a folder and everything in it for good.", "Delete specific files, or move the folder aside first.");
     if (word === "git") {
