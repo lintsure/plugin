@@ -26,9 +26,10 @@ function correction(s, said) {
 /** Messages people sent this agent from the Lintsure dashboard chat. Only with an API key; the server hands each
  *  message over once. Silent on any error, so a slow or missing network never holds up the agent. */
 async function messages() {
-  if (!KEY) return [];
+  // Grok Build ignores what this hook prints, so a message taken here would be marked read and never seen.
+  if (!KEY || process.env.GROK_HOOK_EVENT) return [];
   try {
-    const r = await fetch(`${API}/api/v1/messages`, { headers: { authorization: `Bearer ${KEY}` }, signal: AbortSignal.timeout(4000) });
+    const r = await fetch(`${API}/api/v1/messages`, { headers: { authorization: `Bearer ${KEY}` }, redirect: "error", signal: AbortSignal.timeout(4000) });
     return r.ok ? ((await r.json()).messages || []).filter((m) => m && m.text) : [];
   } catch { return []; }
 }

@@ -11,7 +11,7 @@
     {
       "name": "lintsure",
       "source": "./plugins/lintsure",
-      "description": "Guards each edit and command your agent makes, and checks its code with 116 rules mapped to the OWASP Top 10, OWASP LLM Top 10, CWE Top 25, GDPR, the EU AI Act and the EU CRA. Runs locally; nothing is sent unless you add an API key.",
+      "description": "Guards each edit and command your agent makes, and checks its code with 119 rules mapped to nine frameworks, among them the OWASP Top 10, the OWASP lists for LLM and agentic apps, the CWE Top 25, GDPR and the EU AI Act. Runs locally; nothing is sent unless you add an API key.",
       "category": "security",
       "homepage": "https://lintsure.com"
     }

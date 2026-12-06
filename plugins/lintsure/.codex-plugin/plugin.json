@@ -1,6 +1,6 @@
 {
   "name": "lintsure",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "description": "Keep your AI coding agent on track and in context: Drift Guard holds it to your project rules, Danger Guard asks before risky commands, Loop Guard notices when it repeats itself, Threat Guard stops known AI attack tooling, and a local scan checks the code it wrote. Runs on your machine and sends nothing unless you add a Lintsure API key. Not an audit or legal advice.",
   "author": {
     "name": "Lintsure",
@@ -24,7 +24,7 @@
   "interface": {
     "displayName": "Lintsure",
     "shortDescription": "Keep your AI coding agent on track and in context",
-    "longDescription": "Guards each edit and command your agent makes, and checks its code with 116 rules mapped to the OWASP Top 10, OWASP LLM Top 10, CWE Top 25, GDPR, the EU AI Act and the EU CRA. Runs locally; nothing is sent unless you add an API key.",
+    "longDescription": "Guards each edit and command your agent makes, and checks its code with 119 rules mapped to nine frameworks, among them the OWASP Top 10, the OWASP lists for LLM and agentic apps, the CWE Top 25, GDPR and the EU AI Act. Runs locally; nothing is sent unless you add an API key.",
     "developerName": "Lintsure",
     "category": "Security",
     "websiteURL": "https://lintsure.com"

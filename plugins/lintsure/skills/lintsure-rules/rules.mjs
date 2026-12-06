@@ -6,8 +6,8 @@
 //   node rules.mjs try '<json>'       Dry run one rule on the repo before writing it: what it matches today.
 //                                      Either command also takes @file.json, safer for patterns with backslashes.
 //   node rules.mjs list               Show the rules the file holds now, in plain words.
-//   node rules.mjs sync [targets]     Write the rules into other agents' instruction files (agents, cursor, copilot,
-//                                      claude; comma separated). Default: AGENTS.md and Cursor, plus the others if present.
+//   node rules.mjs sync [targets]     Write the rules into other agents' instruction files (agents, grok, copilot,
+//                                      claude; comma separated). Default: AGENTS.md and Grok Build, plus the others if present.
 //   node rules.mjs unsync             Take Lintsure's block out of those files again.
 // Suggestions are guesses from files that exist, never claims about what the code does. The user decides.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from "node:fs";
@@ -74,7 +74,8 @@ function suggest() {
   // The files that tell agents and reviewers what to do. A change there changes what every later check looks for.
   const setters = [["CLAUDE.md", /(^|\/)CLAUDE\.md$/], ["AGENTS.md", /(^|\/)AGENTS\.md$/], ["REVIEW.md", /(^|\/)REVIEW\.md$/], ["CODEOWNERS", /(^|\/)CODEOWNERS$/]].filter(([, re]) => has(re)).map(([n]) => n);
   const claudeDir = existsSync(join(root, ".claude")); // dot folders are not in the file list
-  if (setters.length || claudeDir) s.push({ id: "protect-rule-files", kind: "protect", paths: [...setters.flatMap((n) => [n, `**/${n}`]), ...(claudeDir ? [".claude/**"] : [])].join(", "), text: "Don't change the files that set the rules for agents and reviews unless I ask.", why: `Suggested because the project has ${[...setters, ...(claudeDir ? [".claude/"] : [])].join(", ")}. A change there changes what every later check looks for.` });
+  const skillRecord = existsSync(join(root, ".lintsure/skills.json")); // the reviewed fingerprints of the skill files
+  if (setters.length || claudeDir || skillRecord) s.push({ id: "protect-rule-files", kind: "protect", paths: [...setters.flatMap((n) => [n, `**/${n}`]), ...(claudeDir ? [".claude/**"] : []), ...(skillRecord ? [".lintsure/skills.json"] : [])].join(", "), text: "Don't change the files that set the rules for agents and reviews unless I ask.", why: `Suggested because the project has ${[...setters, ...(claudeDir ? [".claude/"] : []), ...(skillRecord ? [".lintsure/skills.json"] : [])].join(", ")}. A change there changes what every later check looks for.` });
   // Rules the project already wrote down for one agent, offered so that every agent follows them. Only plain
   // do and don't lines from the top-level files; a line that steers an agent against its user is never passed on.
   const said = [];
@@ -154,6 +155,7 @@ function item(r) {
   else if (r.kind === "protect") lines.push(`  - protect: ${q(r.paths)}`, `    say: ${q(r.text)}`, ...ex);
   else if (r.kind === "deps") lines.push(`  - deps: ask`, `    say: ${q(r.text)}`);
   else lines.push(`  - note: ${q(r.text)}`, ...(r.when ? [`    when: ${q(r.when)}`] : []));
+  if (r.agents) lines.push(`    agents: ${q([].concat(r.agents).join(", "))}`);
   return lines;
 }
 function write(list) {
@@ -205,7 +207,7 @@ if (cmd === "suggest") {
   console.log(`\nJSON: ${JSON.stringify(t)}`);
 } else if (cmd === "list") {
   const r = fileRules(root);
-  console.log(r.length ? r.map((x) => `- ${x.text}${x.kind === "protect" ? ` (protects ${x.paths})` : ""}`).join("\n") : "No rules file yet.");
+  console.log(r.length ? r.map((x) => `- ${x.text}${x.kind === "protect" ? ` (protects ${x.paths})` : ""}${x.agents ? ` (only for ${x.agents.join(", ")})` : ""}`).join("\n") : "No rules file yet.");
 } else if (cmd === "sync") {
   const r = sync(root, arg ? arg.split(",").map((x) => x.trim()) : null);
   console.log(r.note ?? `Wrote the project rules to:\n${r.written.map((w) => `- ${w}`).join("\n")}\nYour own text in those files was left as it was.`);

@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "no
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 
-const ENGINE = "lintsure@0.3.19";
+const ENGINE = "lintsure@0.3.20";
 const API = (process.env.LINTSURE_URL || "https://lintsure.com").replace(/\/$/, "");
 const KEY = process.env.LINTSURE_API_KEY || "";
 const CODE = /\.(m?[jt]sx?|cjs|py|rb|go|rs|java|kt|php|cs|sql|ya?ml|toml|json|tf|sh|env\.example|vue|svelte|astro)$/i;
@@ -108,12 +108,12 @@ async function scanRoot(cwd, input, deeper) {
   if (KEY) {
     const H = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
     try {
-      const r = await fetch(`${API}/api/v1/decisions?v=1&target=${encodeURIComponent(name)}`, { headers: H, signal: AbortSignal.timeout(4000) });
+      const r = await fetch(`${API}/api/v1/decisions?v=1&target=${encodeURIComponent(name)}`, { headers: H, redirect: "error", signal: AbortSignal.timeout(4000) });
       if (r.ok) decided = (await r.json()).decisions || [];
     } catch { /* unreachable: keep every finding, as the contract says */ }
     try {
       const checks = [...new Set([...(report.met || []).map((m) => m.ruleId), ...(report.findings || []).map((f) => f.ruleId)])];
-      await fetch(`${API}/api/v1/runs`, { method: "POST", headers: H, signal: AbortSignal.timeout(6000), body: JSON.stringify({
+      await fetch(`${API}/api/v1/runs`, { method: "POST", headers: H, redirect: "error", signal: AbortSignal.timeout(6000), body: JSON.stringify({
         project: name, source: "agent", commit: /^[0-9a-f]{7,64}$/i.test(commit) ? commit : undefined, branch, version: ENGINE.split("@")[1], checks,
         filesChecked: report.filesChecked, held: report.held,
         findings: all.map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, status: f.status, file: f.file, line: f.line, fix: f.fix, controls: f.controls })),

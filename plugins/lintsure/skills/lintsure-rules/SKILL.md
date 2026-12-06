@@ -1,7 +1,7 @@
 ---
 name: lintsure-rules
 description: >-
-  Use when the user wants to set up, suggest, add or see Lintsure rules for a project ("Lintsure, suggest rules", "Lintsure: never let it skip tests", "what rules do we have"), or share them with other agents ("make Cursor follow these too"). Suggests rules from what the project already has, lets the user keep, edit or drop them, and writes the kept ones to .lintsure/rules.yml.
+  Use when the user wants to set up, suggest, add or see Lintsure rules for a project ("Lintsure, suggest rules", "Lintsure: never let it skip tests", "what rules do we have"), or share them with other agents ("make Grok Build follow these too"). Suggests rules from what the project already has, lets the user keep, edit or drop them, and writes the kept ones to .lintsure/rules.yml.
 ---
 
 # Lintsure rules
@@ -39,9 +39,11 @@ Run `rules.mjs list` and show the list.
 
 ## Share the rules with other agents
 
-Other agents (Cursor, Codex, Copilot, and Claude Code without the plugin) read their own instruction files. When the user wants them to follow the same rules, or after setting up rules for the first time, offer once:
+Other agents (Grok Build, Codex, Copilot, Gemini CLI, and Claude Code without the plugin) read their own instruction files. When the user wants them to follow the same rules, or after setting up rules for the first time, offer once:
 
-1. Run `rules.mjs sync`. It writes the rules to `AGENTS.md` and `.cursor/rules/lintsure.mdc`, plus `.github/copilot-instructions.md` and `CLAUDE.md` if those files exist. To pick, pass targets: `rules.mjs sync agents,cursor,copilot,claude`.
+1. Run `rules.mjs sync`. It writes the rules to `AGENTS.md` and `.grok/rules/lintsure.md`, plus `.github/copilot-instructions.md`, `CLAUDE.md` and `GEMINI.md` if those files exist. To pick, pass targets: `rules.mjs sync agents,grok,copilot,claude,gemini`. Rules tied to files are written as path-scoped files for Claude Code (`.claude/rules/`) and Copilot (`.github/instructions/`), so those agents load them only for matching files.
+
+   A rule can be for named agents only. When the user says so ("Lintsure: Codex must never touch the migrations"), add `"agents": "codex"` to the rule's JSON. The ids are claude, grok, codex, gemini and copilot, and several go in one comma list. Without it the rule is for every agent. The rules file belongs to the project it sits in, so each project keeps its own rules.
 2. In shared files Lintsure only writes its own marked block; the user's text stays as it is. Tell the user which files changed.
 3. After that, adding a rule with `rules.mjs write` keeps those files in step by itself.
 4. To take it out again: `rules.mjs unsync`.
