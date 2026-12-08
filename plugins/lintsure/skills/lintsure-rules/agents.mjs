@@ -39,8 +39,17 @@ export function block(root, key) {
   // Where the agent can scope a file to paths, rules tied to paths go there (see scoped) and stay out of this block.
   // Grok Build reads AGENTS.md as well. When that file carries the rules, Grok's own file holds only the ones it
   // does not (rules written for Grok alone), so nothing is loaded twice.
-  const there = key === "grok" && carries(root, "agents") ? new Set(forTarget(all, "agents")) : null;
+  const there = (key === "grok" || key === "claude") && carries(root, "agents") ? new Set(forTarget(all, "agents")) : null;
   const rules = (SCOPED[key] ? mine.filter((r) => !r.paths) : mine).filter((r) => !there?.has(r));
+  // With a CLAUDE.md present Claude Code reads that file and not AGENTS.md, so CLAUDE.md pulls AGENTS.md in with an
+  // import. The rules are then written once, and Grok Build, which reads both files, gets one copy.
+  if (key === "claude" && there) {
+    const p = join(root, TARGETS.claude.file), cur = existsSync(p) ? readFileSync(p, "utf8") : "", i = cur.indexOf(START), j = cur.indexOf(END);
+    const own = i >= 0 && j > i ? cur.slice(0, i) + cur.slice(j + END.length) : cur, imported = /^\s*@(\.\/)?AGENTS\.md\s*$/m.test(own);
+    if (imported && !rules.length) return null;
+    return ["## Project rules (from Lintsure)", "", ...(imported ? [] : ["The project's rules are in AGENTS.md. This line reads them in, so they are written once:", "", "@AGENTS.md", ""]),
+      ...(rules.length ? ["These are for Claude Code only:", "", ...rules.map((r) => `- ${r.text}`), ""] : []), "They come from `.lintsure/rules.yml`; change them there, not here."].join("\n");
+  }
   if (!rules.length) return null;
   const only = (r) => key === "agents" && r.agents ? ` (Only for: ${r.agents.join(", ")})` : "";
   const line = (r) => (r.kind === "protect" ? `- ${r.text} (Files: ${r.paths})` : r.kind === "avoid" && r.paths ? `- ${r.text} (In: ${r.paths})` : `- ${r.text}`) + only(r);
