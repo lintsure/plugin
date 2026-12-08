@@ -15,7 +15,7 @@ import { join, relative, basename } from "node:path";
 import { fileRules, globMatch, safePattern, MAX_LINE } from "../../hooks/lib.mjs";
 import { Worker } from "node:worker_threads";
 import { profile } from "../../hooks/profile.mjs";
-import { sync, synced, unsync } from "./agents.mjs";
+import { drifted, sync, synced, unsync } from "./agents.mjs";
 
 const root = process.cwd(), FILE = join(root, ".lintsure", "rules.yml");
 const SKIP = new Set(["node_modules", ".git", "dist", "build", ".next", ".astro", ".output", "coverage", ".wrangler", "vendor", "out"]);
@@ -214,4 +214,9 @@ if (cmd === "suggest") {
 } else if (cmd === "unsync") {
   const d = unsync(root);
   console.log(d.length ? `Took the Lintsure rules out of: ${d.join(", ")}.` : "No Lintsure rules found in other agents' files.");
-} else console.log("Use: suggest | try '<json>' | write '<json>' | list | sync [targets] | unsync");
+} else if (cmd === "check") {
+  // For CI: fails when another agent's instruction file no longer carries the rules in .lintsure/rules.yml.
+  const d = drifted(root);
+  console.log(d.length ? `These files no longer match .lintsure/rules.yml:\n${d.map((x) => `- ${x}`).join("\n")}\nRun "rules.mjs sync" and commit the result.` : "Every synced file matches .lintsure/rules.yml.");
+  process.exit(d.length ? 1 : 0);
+} else console.log("Use: suggest | try '<json>' | write '<json>' | list | sync [targets] | check | unsync");

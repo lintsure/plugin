@@ -52,21 +52,25 @@ function scoped(root, key, write = true) {
   const dir = join(root, s.dir), old = existsSync(dir) ? readdirSync(dir).filter(ours(s)) : [];
   for (const f of old) unlinkSync(join(dir, f));
   if (!write) return old.length;
-  const groups = new Map();
-  for (const r of forTarget(fileRules(root), key)) if (r.paths) groups.set(r.paths, [...(groups.get(r.paths) ?? []), r]);
-  let n = 0;
-  for (const [paths, rules] of groups) {
-    mkdirSync(dir, { recursive: true });
-    const globs = String(paths).split(",").map((g) => g.trim()).filter(Boolean);
-    writeFileSync(join(dir, `lintsure-${++n}${s.ext}`), `---\n${s.head(globs)}\n---\n\n# Project rules (from Lintsure)\n\nThese hold for the files named above. They come from \`.lintsure/rules.yml\`; change them there, not here.\n\n${rules.map((r) => `- ${r.text}`).join("\n")}\n`);
-  }
+  for (const [name, text] of scopedFiles(root, key)) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), text); }
   return old.length;
 }
+/** The path-scoped files one target should hold: [name, text] per set of paths. */
+function scopedFiles(root, key) {
+  const s = SCOPED[key], groups = new Map();
+  if (!s) return [];
+  for (const r of forTarget(fileRules(root), key)) if (r.paths) groups.set(r.paths, [...(groups.get(r.paths) ?? []), r]);
+  return [...groups].map(([paths, rules], n) => {
+    const globs = String(paths).split(",").map((g) => g.trim()).filter(Boolean);
+    return [`lintsure-${n + 1}${s.ext}`, `---\n${s.head(globs)}\n---\n\n# Project rules (from Lintsure)\n\nThese hold for the files named above. They come from \`.lintsure/rules.yml\`; change them there, not here.\n\n${rules.map((r) => `- ${r.text}`).join("\n")}\n`];
+  });
+}
+const solo = (text) => `---\ndescription: Project rules from Lintsure (.lintsure/rules.yml)\nalwaysApply: true\n---\n\n${text}\n`;
 
 function put(path, text, shared) {
   mkdirSync(dirname(path), { recursive: true });
   if (!shared) {
-    writeFileSync(path, `---\ndescription: Project rules from Lintsure (.lintsure/rules.yml)\nalwaysApply: true\n---\n\n${text}\n`);
+    writeFileSync(path, solo(text));
     return;
   }
   const marked = `${START}\n${text}\n${END}`;
@@ -107,6 +111,18 @@ export function sync(root, want) {
     scoped(root, k);
   }
   return { written: keys.map((k) => TARGETS[k].label) };
+}
+
+/** The synced targets whose text no longer matches .lintsure/rules.yml: the rules changed with no sync, or someone
+ *  edited Lintsure's block by hand. Reads only. Line endings are ignored, since git may rewrite them. */
+export function drifted(root) {
+  const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").replace(/\r\n/g, "\n") : "");
+  return synced(root).filter((k) => {
+    const t = TARGETS[k], text = block(root, k), cur = read(join(root, t.file));
+    if (t.shared ? (text ? !cur.includes(`${START}\n${text}\n${END}`) : cur.includes(START)) : cur !== (text ? solo(text) : "")) return true;
+    const s = SCOPED[k], dir = s && join(root, s.dir), have = dir && existsSync(dir) ? readdirSync(dir).filter(ours(s)) : [], want = scopedFiles(root, k);
+    return have.length !== want.length || want.some(([name, body]) => read(join(dir, name)) !== body);
+  }).map((k) => TARGETS[k].label);
 }
 
 /** Takes Lintsure's block and its path-scoped files out again (the user's own text stays). */

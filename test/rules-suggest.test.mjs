@@ -1,7 +1,7 @@
 // The rules skill offers rules a project already wrote down in CLAUDE.md, AGENTS.md or REVIEW.md, so every agent follows them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,5 +71,20 @@ test("a rule can be for named agents, and rules tied to files go into path-scope
   run("unsync");
   assert.equal(existsSync(join(dir, ".claude/rules/lintsure-1.md")), false);
   assert.equal(read("CLAUDE.md").trim(), "# Mine");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("check passes after a sync and fails when the rules or the synced text change", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ls-check-")), run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, [RULES, ...a], { cwd: dir, encoding: "utf8" }) }; } catch (e) { return { code: e.status, out: String(e.stdout) }; } };
+  mkdirSync(join(dir, ".lintsure"));
+  const rules = (say) => writeFileSync(join(dir, ".lintsure", "rules.yml"), `mode: guide\nrules:\n  - avoid: "console.log"\n    say: "${say}"\n  - protect: "migrations/**"\n    say: "Leave old migrations alone."\n`);
+  rules("Use the logger."); writeFileSync(join(dir, "CLAUDE.md"), "# Notes\n");
+  run("sync", "agents,claude");
+  assert.equal(run("check").code, 0);
+  rules("Use the project logger.");
+  const r = run("check"); assert.equal(r.code, 1); assert.match(r.out, /AGENTS\.md/); assert.match(r.out, /CLAUDE\.md/);
+  run("sync", "agents,claude"); assert.equal(run("check").code, 0);
+  writeFileSync(join(dir, "AGENTS.md"), readFileSync(join(dir, "AGENTS.md"), "utf8").replace("Use the project logger.", "Log however you like."));
+  assert.match(run("check").out, /AGENTS\.md/);
   rmSync(dir, { recursive: true, force: true });
 });

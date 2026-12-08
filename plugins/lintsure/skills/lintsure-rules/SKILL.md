@@ -46,7 +46,8 @@ Other agents (Grok Build, Codex, Copilot, Gemini CLI, and Claude Code without th
    A rule can be for named agents only. When the user says so ("Lintsure: Codex must never touch the migrations"), add `"agents": "codex"` to the rule's JSON. The ids are claude, grok, codex, gemini and copilot, and several go in one comma list. Without it the rule is for every agent. The rules file belongs to the project it sits in, so each project keeps its own rules.
 2. In shared files Lintsure only writes its own marked block; the user's text stays as it is. Tell the user which files changed.
 3. After that, adding a rule with `rules.mjs write` keeps those files in step by itself.
-4. To take it out again: `rules.mjs unsync`.
+4. To keep them in step in CI: `rules.mjs check` exits 1 when a synced file no longer matches `.lintsure/rules.yml`, so a rules change with no sync fails the build.
+5. To take it out again: `rules.mjs unsync`.
 
 Be honest about what this does: other agents read the rules as instructions. Lintsure checks them automatically only in Claude Code with this plugin (CI checks come with the next engine release).
 
