@@ -89,20 +89,20 @@ test("check passes after a sync and fails when the rules or the synced text chan
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("Cursor, Windsurf and Cline get the rules when the project has their folder, and check and unsync cover them", () => {
+test("Cursor, Devin Desktop and Cline get a rules file only when named, and check and unsync cover them", () => {
   const dir = mkdtempSync(join(tmpdir(), "ls-more-")), run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, [RULES, ...a], { cwd: dir, encoding: "utf8" }) }; } catch (e) { return { code: e.status, out: String(e.stdout) }; } };
   for (const d of [".lintsure", ".cursor", ".clinerules"]) mkdirSync(join(dir, d));
   writeFileSync(join(dir, ".lintsure", "rules.yml"), 'mode: guide\nrules:\n  - avoid: "console.log"\n    say: "Use the logger."\n');
   run("sync");
+  assert.throws(() => readFileSync(join(dir, ".cursor", "rules", "lintsure.mdc")), "they read AGENTS.md already, so nothing is written unasked");
+  run("sync", "cursor,cline,windsurf");
   assert.match(readFileSync(join(dir, ".cursor", "rules", "lintsure.mdc"), "utf8"), /^---\ndescription: [^\n]+\nalwaysApply: true\n---\n\n## Project rules/);
   assert.match(readFileSync(join(dir, ".clinerules", "lintsure.md"), "utf8"), /^## Project rules \(from Lintsure\)[\s\S]*Use the logger\./);
-  assert.throws(() => readFileSync(join(dir, ".windsurf", "rules", "lintsure.md")), "no Windsurf folder, so no file");
-  run("sync", "windsurf");
-  assert.match(readFileSync(join(dir, ".windsurf", "rules", "lintsure.md"), "utf8"), /^---\ntrigger: always_on\n---/);
+  assert.match(readFileSync(join(dir, ".devin", "rules", "lintsure.md"), "utf8"), /^---\ntrigger: always_on\n---/, "the old name writes the new place");
   assert.equal(run("check").code, 0);
   writeFileSync(join(dir, ".clinerules", "lintsure.md"), "## Project rules (from Lintsure)\n\n- Anything goes.\n");
   assert.match(run("check").out, /Cline/);
   run("unsync");
-  for (const f of [".cursor/rules/lintsure.mdc", ".clinerules/lintsure.md", ".windsurf/rules/lintsure.md"]) assert.throws(() => readFileSync(join(dir, f)), f);
+  for (const f of [".cursor/rules/lintsure.mdc", ".clinerules/lintsure.md", ".devin/rules/lintsure.md"]) assert.throws(() => readFileSync(join(dir, f)), f);
   rmSync(dir, { recursive: true, force: true });
 });

@@ -13,14 +13,17 @@ export const TARGETS = {
   claude: { file: "CLAUDE.md", shared: true, label: "CLAUDE.md (Claude Code without the plugin)" },
   gemini: { file: "GEMINI.md", shared: true, label: "Gemini CLI (GEMINI.md)" },
   // Each of these reads every file in its own rules folder. head is the front matter that makes the file always apply.
+  // All three also read AGENTS.md, so these are written only when asked for by name: by default the rules would load twice.
   cursor: { file: ".cursor/rules/lintsure.mdc", shared: false, label: "Cursor (.cursor/rules/lintsure.mdc)" },
-  windsurf: { file: ".windsurf/rules/lintsure.md", shared: false, head: "trigger: always_on", label: "Windsurf (.windsurf/rules/lintsure.md)" },
+  devin: { file: ".devin/rules/lintsure.md", shared: false, head: "trigger: always_on", label: "Devin Desktop, formerly Windsurf (.devin/rules/lintsure.md)" },
   cline: { file: ".clinerules/lintsure.md", shared: false, head: null, label: "Cline (.clinerules/lintsure.md)" },
 };
 
 // Which agent reads each target. AGENTS.md is read by many agents, so a rule for named agents goes there only when
 // Codex is one of them, and the line says who it is for.
-const READER = { agents: "codex", grok: "grok", copilot: "copilot", claude: "claude", gemini: "gemini", cursor: "cursor", windsurf: "windsurf", cline: "cline" };
+const READER = { agents: "codex", grok: "grok", copilot: "copilot", claude: "claude", gemini: "gemini", cursor: "cursor", devin: "devin", cline: "cline" };
+// Windsurf became Devin Desktop in 2026; the old name still works as a target.
+const ALIAS = { windsurf: "devin" };
 // Agents that can load a rule file only for matching paths: where those files go and how the paths are written.
 const SCOPED = {
   claude: { dir: ".claude/rules", ext: ".md", head: (globs) => `paths:\n${globs.map((g) => `  - ${JSON.stringify(g)}`).join("\n")}` },
@@ -66,7 +69,7 @@ function scopedFiles(root, key) {
   for (const r of forTarget(fileRules(root), key)) if (r.paths) groups.set(r.paths, [...(groups.get(r.paths) ?? []), r]);
   return [...groups].map(([paths, rules], n) => {
     const globs = String(paths).split(",").map((g) => g.trim()).filter(Boolean);
-    return [`lintsure-${n + 1}${s.ext}`, `---\n${s.head(globs)}\n---\n\n# Project rules (from Lintsure)\n\nThese hold for the files named above. They come from \`.lintsure/rules.yml\`; change them there, not here.\n\n${rules.map((r) => `- ${r.text}`).join("\n")}\n`];
+    return [`lintsure-${n + 1}${s.ext}`, `---\n${s.head(globs)}\n---\n\n# Project rules (from Lintsure)\n\nThese hold for files matching ${globs.join(", ")}. They come from \`.lintsure/rules.yml\`; change them there, not here.\n\n${rules.map((r) => `- ${r.text}`).join("\n")}\n`];
   });
 }
 const solo = (text, t = {}) => (t.head === null ? `${text}\n` : `---\n${t.head ?? "description: Project rules from Lintsure (.lintsure/rules.yml)\nalwaysApply: true"}\n---\n\n${text}\n`);
@@ -109,8 +112,7 @@ export function synced(root) {
 /** Writes the rules to the chosen targets. Default: AGENTS.md and Grok Build, plus Copilot, CLAUDE.md and GEMINI.md when those files exist. */
 export function sync(root, want) {
   if (!fileRules(root).length) return { written: [], note: "No rules in .lintsure/rules.yml yet." };
-  const keys = want?.length ? want.filter((k) => TARGETS[k]) : ["agents", "grok", ...["copilot", "claude", "gemini"].filter((k) => existsSync(join(root, TARGETS[k].file))),
-    ...["cursor", "windsurf", "cline"].filter((k) => existsSync(join(root, TARGETS[k].file.split("/")[0])))];
+  const keys = want?.length ? [...new Set(want.map((k) => ALIAS[k] ?? k))].filter((k) => TARGETS[k]) : ["agents", "grok", ...["copilot", "claude", "gemini"].filter((k) => existsSync(join(root, TARGETS[k].file))),];
   for (const k of keys) {
     const text = block(root, k), p = join(root, TARGETS[k].file);
     if (text) put(p, text, TARGETS[k]); else take(p, TARGETS[k].shared);
