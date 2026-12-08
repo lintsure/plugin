@@ -12,11 +12,15 @@ export const TARGETS = {
   copilot: { file: ".github/copilot-instructions.md", shared: true, label: "GitHub Copilot (.github/copilot-instructions.md)" },
   claude: { file: "CLAUDE.md", shared: true, label: "CLAUDE.md (Claude Code without the plugin)" },
   gemini: { file: "GEMINI.md", shared: true, label: "Gemini CLI (GEMINI.md)" },
+  // Each of these reads every file in its own rules folder. head is the front matter that makes the file always apply.
+  cursor: { file: ".cursor/rules/lintsure.mdc", shared: false, label: "Cursor (.cursor/rules/lintsure.mdc)" },
+  windsurf: { file: ".windsurf/rules/lintsure.md", shared: false, head: "trigger: always_on", label: "Windsurf (.windsurf/rules/lintsure.md)" },
+  cline: { file: ".clinerules/lintsure.md", shared: false, head: null, label: "Cline (.clinerules/lintsure.md)" },
 };
 
 // Which agent reads each target. AGENTS.md is read by many agents, so a rule for named agents goes there only when
 // Codex is one of them, and the line says who it is for.
-const READER = { agents: "codex", grok: "grok", copilot: "copilot", claude: "claude", gemini: "gemini" };
+const READER = { agents: "codex", grok: "grok", copilot: "copilot", claude: "claude", gemini: "gemini", cursor: "cursor", windsurf: "windsurf", cline: "cline" };
 // Agents that can load a rule file only for matching paths: where those files go and how the paths are written.
 const SCOPED = {
   claude: { dir: ".claude/rules", ext: ".md", head: (globs) => `paths:\n${globs.map((g) => `  - ${JSON.stringify(g)}`).join("\n")}` },
@@ -65,12 +69,13 @@ function scopedFiles(root, key) {
     return [`lintsure-${n + 1}${s.ext}`, `---\n${s.head(globs)}\n---\n\n# Project rules (from Lintsure)\n\nThese hold for the files named above. They come from \`.lintsure/rules.yml\`; change them there, not here.\n\n${rules.map((r) => `- ${r.text}`).join("\n")}\n`];
   });
 }
-const solo = (text) => `---\ndescription: Project rules from Lintsure (.lintsure/rules.yml)\nalwaysApply: true\n---\n\n${text}\n`;
+const solo = (text, t = {}) => (t.head === null ? `${text}\n` : `---\n${t.head ?? "description: Project rules from Lintsure (.lintsure/rules.yml)\nalwaysApply: true"}\n---\n\n${text}\n`);
 
-function put(path, text, shared) {
+function put(path, text, t) {
+  const shared = t.shared;
   mkdirSync(dirname(path), { recursive: true });
   if (!shared) {
-    writeFileSync(path, solo(text));
+    writeFileSync(path, solo(text, t));
     return;
   }
   const marked = `${START}\n${text}\n${END}`;
@@ -84,7 +89,7 @@ function put(path, text, shared) {
 function take(path, shared) {
   if (!existsSync(path)) return false;
   const cur = readFileSync(path, "utf8");
-  if (!shared) { if (!cur.includes("Project rules from Lintsure")) return false; unlinkSync(path); return true; }
+  if (!shared) { if (!/Project rules \(?from Lintsure/.test(cur)) return false; unlinkSync(path); return true; }
   const i = cur.indexOf(START), j = cur.indexOf(END);
   if (i < 0 || j <= i) return false;
   writeFileSync(path, (cur.slice(0, i) + cur.slice(j + END.length)).replace(/\n{3,}/g, "\n\n"));
@@ -104,10 +109,11 @@ export function synced(root) {
 /** Writes the rules to the chosen targets. Default: AGENTS.md and Grok Build, plus Copilot, CLAUDE.md and GEMINI.md when those files exist. */
 export function sync(root, want) {
   if (!fileRules(root).length) return { written: [], note: "No rules in .lintsure/rules.yml yet." };
-  const keys = want?.length ? want.filter((k) => TARGETS[k]) : ["agents", "grok", ...["copilot", "claude", "gemini"].filter((k) => existsSync(join(root, TARGETS[k].file)))];
+  const keys = want?.length ? want.filter((k) => TARGETS[k]) : ["agents", "grok", ...["copilot", "claude", "gemini"].filter((k) => existsSync(join(root, TARGETS[k].file))),
+    ...["cursor", "windsurf", "cline"].filter((k) => existsSync(join(root, TARGETS[k].file.split("/")[0])))];
   for (const k of keys) {
     const text = block(root, k), p = join(root, TARGETS[k].file);
-    if (text) put(p, text, TARGETS[k].shared); else take(p, TARGETS[k].shared);
+    if (text) put(p, text, TARGETS[k]); else take(p, TARGETS[k].shared);
     scoped(root, k);
   }
   return { written: keys.map((k) => TARGETS[k].label) };
@@ -119,7 +125,7 @@ export function drifted(root) {
   const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").replace(/\r\n/g, "\n") : "");
   return synced(root).filter((k) => {
     const t = TARGETS[k], text = block(root, k), cur = read(join(root, t.file));
-    if (t.shared ? (text ? !cur.includes(`${START}\n${text}\n${END}`) : cur.includes(START)) : cur !== (text ? solo(text) : "")) return true;
+    if (t.shared ? (text ? !cur.includes(`${START}\n${text}\n${END}`) : cur.includes(START)) : cur !== (text ? solo(text, t) : "")) return true;
     const s = SCOPED[k], dir = s && join(root, s.dir), have = dir && existsSync(dir) ? readdirSync(dir).filter(ours(s)) : [], want = scopedFiles(root, k);
     return have.length !== want.length || want.some(([name, body]) => read(join(dir, name)) !== body);
   }).map((k) => TARGETS[k].label);
