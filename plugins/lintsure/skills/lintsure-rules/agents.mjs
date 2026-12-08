@@ -21,7 +21,8 @@ export const TARGETS = {
 
 // Which agent reads each target. AGENTS.md is read by many agents, so a rule for named agents goes there only when
 // Codex is one of them, and the line says who it is for.
-const READER = { agents: "codex", grok: "grok", copilot: "copilot", claude: "claude", gemini: "gemini", cursor: "cursor", devin: "devin", cline: "cline" };
+// Grok Build's app reads AGENTS.md and not .grok/rules, so a rule for Grok alone has to go to AGENTS.md to reach it.
+const READER = { agents: ["codex", "grok"], grok: "grok", copilot: "copilot", claude: "claude", gemini: "gemini", cursor: "cursor", devin: "devin", cline: "cline" };
 // Windsurf became Devin Desktop in 2026; the old name still works as a target.
 const ALIAS = { windsurf: "devin" };
 // Agents that can load a rule file only for matching paths: where those files go and how the paths are written.
@@ -29,7 +30,7 @@ const SCOPED = {
   claude: { dir: ".claude/rules", ext: ".md", head: (globs) => `paths:\n${globs.map((g) => `  - ${JSON.stringify(g)}`).join("\n")}` },
   copilot: { dir: ".github/instructions", ext: ".instructions.md", head: (globs) => `applyTo: ${JSON.stringify(globs.join(","))}` },
 };
-const forTarget = (rules, key) => rules.filter((r) => !r.agents || r.agents.includes(READER[key]));
+const forTarget = (rules, key) => rules.filter((r) => !r.agents || [].concat(READER[key]).some((a) => r.agents.includes(a)));
 const ours = (s) => (f) => f.startsWith("lintsure-") && f.endsWith(s.ext);
 
 const carries = (root, k) => { const p = join(root, TARGETS[k].file); return existsSync(p) && readFileSync(p, "utf8").includes(START); };

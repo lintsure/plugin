@@ -231,9 +231,9 @@ test("sync writes the rules to AGENTS.md and keeps the user's own text; Grok Bui
   assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")), "Grok Build reads AGENTS.md, so a second copy is not written");
   rulesCli(f.root, "write", JSON.stringify([{ kind: "note", text: "Answer in short lines.", agents: ["grok"] }]));
   rulesCli(f.root, "sync");
-  const grok = readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8");
-  assert.match(grok, /Answer in short lines\./); assert.doesNotMatch(grok, /Never skip tests/);
-  assert.doesNotMatch(readFileSync(join(f.root, "AGENTS.md"), "utf8"), /Answer in short lines/);
+  // Grok Build's app reads AGENTS.md and not .grok/rules, so a rule for Grok alone goes to AGENTS.md, marked.
+  assert.match(readFileSync(join(f.root, "AGENTS.md"), "utf8"), /Answer in short lines\. \(Only for: grok\)/);
+  assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")), "still no second copy");
   assert.equal(rulesCli(f.root, "check").includes("Every synced file matches"), true);
   rulesCli(f.root, "unsync"); rulesCli(f.root, "sync", "grok");
   assert.match(readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8"), /Never skip tests/, "asked for alone, Grok's file carries everything");
