@@ -217,6 +217,6 @@ if (cmd === "suggest") {
 } else if (cmd === "check") {
   // For CI: fails when another agent's instruction file no longer carries the rules in .lintsure/rules.yml.
   const d = drifted(root);
-  console.log(d.length ? `These files no longer match .lintsure/rules.yml:\n${d.map((x) => `- ${x}`).join("\n")}\nRun "rules.mjs sync" and commit the result.` : "Every synced file matches .lintsure/rules.yml.");
+  console.log(d.length ? `These files no longer match .lintsure/rules.yml:\n${d.map((x) => `- ${x}`).join("\n")}\nRun "lintsure rules sync" (or rules.mjs sync) and commit the result.` : "Every synced file matches .lintsure/rules.yml.");
   process.exit(d.length ? 1 : 0);
 } else console.log("Use: suggest | try '<json>' | write '<json>' | list | sync [targets] | check | unsync");
