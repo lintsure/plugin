@@ -4,7 +4,7 @@
 // Tells running a command apart from text that mentions it: `grep "rm -rf"` and `echo "DROP TABLE"` are fine.
 // Runs in every Drift Guard mode. With a workspace, the Guards page can turn it off or switch it to "Tells agent"
 // (the command is refused and the agent uses the safer way). Off with LINTSURE_DANGER=off.
-import { quiet, say, input, rules, report, guardSetting, holdAnswer } from "./lib.mjs";
+import { failed, quiet, say, input, rules, report, guardSetting, holdAnswer } from "./lib.mjs";
 
 /** Split a command line into simple commands, keeping quoted text intact. */
 export function segments(cmd) {
@@ -129,4 +129,4 @@ async function main() {
   // Guards page: "Asks user" (default) asks before running; "Tells agent" refuses and the agent uses the safer way.
   say({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: g.mode === 1 ? "deny" : "ask", permissionDecisionReason: g.mode === 1 ? `${why} Use the safer way instead.` : why } });
 }
-if (process.argv[1] && process.argv[1].endsWith("danger.mjs")) main().catch(quiet);
+if (process.argv[1] && process.argv[1].endsWith("danger.mjs")) main().catch(failed("Danger Guard"));

@@ -32,11 +32,15 @@ const SCOPED = {
 const forTarget = (rules, key) => rules.filter((r) => !r.agents || r.agents.includes(READER[key]));
 const ours = (s) => (f) => f.startsWith("lintsure-") && f.endsWith(s.ext);
 
+const carries = (root, k) => { const p = join(root, TARGETS[k].file); return existsSync(p) && readFileSync(p, "utf8").includes(START); };
 /** The rules as plain instructions, for one target or (with no target) all of them. Says honestly where they're checked. */
 export function block(root, key) {
   const all = fileRules(root), mine = key ? forTarget(all, key) : all;
   // Where the agent can scope a file to paths, rules tied to paths go there (see scoped) and stay out of this block.
-  const rules = SCOPED[key] ? mine.filter((r) => !r.paths) : mine;
+  // Grok Build reads AGENTS.md as well. When that file carries the rules, Grok's own file holds only the ones it
+  // does not (rules written for Grok alone), so nothing is loaded twice.
+  const there = key === "grok" && carries(root, "agents") ? new Set(forTarget(all, "agents")) : null;
+  const rules = (SCOPED[key] ? mine.filter((r) => !r.paths) : mine).filter((r) => !there?.has(r));
   if (!rules.length) return null;
   const only = (r) => key === "agents" && r.agents ? ` (Only for: ${r.agents.join(", ")})` : "";
   const line = (r) => (r.kind === "protect" ? `- ${r.text} (Files: ${r.paths})` : r.kind === "avoid" && r.paths ? `- ${r.text} (In: ${r.paths})` : `- ${r.text}`) + only(r);
@@ -113,6 +117,7 @@ export function synced(root) {
 export function sync(root, want) {
   if (!fileRules(root).length) return { written: [], note: "No rules in .lintsure/rules.yml yet." };
   const keys = want?.length ? [...new Set(want.map((k) => ALIAS[k] ?? k))].filter((k) => TARGETS[k]) : ["agents", "grok", ...["copilot", "claude", "gemini"].filter((k) => existsSync(join(root, TARGETS[k].file))),];
+  keys.sort((a, b) => (b === "agents") - (a === "agents")); // AGENTS.md first: Grok's file depends on what it carries
   for (const k of keys) {
     const text = block(root, k), p = join(root, TARGETS[k].file);
     if (text) put(p, text, TARGETS[k]); else take(p, TARGETS[k].shared);

@@ -22,3 +22,14 @@ test("a guard's deny or ask becomes Grok's deny; notes become additionalContext;
   assert.equal(toGrok({ hookSpecificOutput: {} }), null);
   assert.equal(toGrok(null), null);
 });
+
+test("in Grok Build a guard that crashes before a tool runs says deny; elsewhere, and with the guards off, it stays silent", async () => {
+  const { execFileSync } = await import("node:child_process"), { fileURLToPath } = await import("node:url");
+  const lib = new URL("../plugins/lintsure/hooks/lib.mjs", import.meta.url).href;
+  const run = (env) => execFileSync(process.execPath, ["--input-type=module", "-e", `import { failed } from ${JSON.stringify(lib)}; failed("Danger Guard")(new Error("boom"));`], { env: { ...process.env, GROK_HOOK_EVENT: "", LINTSURE_HOOK: "", ...env }, encoding: "utf8" });
+  const out = JSON.parse(run({ GROK_HOOK_EVENT: "PreToolUse" }));
+  assert.equal(out.decision, "deny"); assert.match(out.reason, /Danger Guard could not check this action \(boom\)/);
+  assert.equal(run({ GROK_HOOK_EVENT: "PostToolUse" }), "");
+  assert.equal(run({ GROK_HOOK_EVENT: "PreToolUse", LINTSURE_HOOK: "off" }), "");
+  assert.equal(run({}), "");
+});

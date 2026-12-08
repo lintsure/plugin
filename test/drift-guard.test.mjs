@@ -220,14 +220,23 @@ test("switching off a test is noticed even without a rule", () => {
 
 // --- one rules file for every agent ----------------------------------------------------------------------------
 const rulesCli = (root, ...a) => execFileSync("node", [RULES, ...a], { cwd: root, env, encoding: "utf8" });
-test("sync writes the rules to AGENTS.md and Grok Build and keeps the user's own text", () => {
+test("sync writes the rules to AGENTS.md and keeps the user's own text; Grok Build's file holds only what AGENTS.md lacks", () => {
   const f = fixture();
   f.w("AGENTS.md", "# How we work\n\nRun npm test before you finish.\n");
   rulesCli(f.root, "sync");
   const agents = readFileSync(join(f.root, "AGENTS.md"), "utf8");
   assert.match(agents, /^# How we work\n\nRun npm test before you finish\./);
   assert.match(agents, /<!-- lintsure:rules:start -->[\s\S]*Don't change migrations that already ran\. \(Files: migrations\/\*\*\)[\s\S]*<!-- lintsure:rules:end -->/);
-  assert.match(readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8"), /Project rules from Lintsure[\s\S]*Never skip tests/);
+  assert.match(agents, /Never skip tests/);
+  assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")), "Grok Build reads AGENTS.md, so a second copy is not written");
+  rulesCli(f.root, "write", JSON.stringify([{ kind: "note", text: "Answer in short lines.", agents: ["grok"] }]));
+  rulesCli(f.root, "sync");
+  const grok = readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8");
+  assert.match(grok, /Answer in short lines\./); assert.doesNotMatch(grok, /Never skip tests/);
+  assert.doesNotMatch(readFileSync(join(f.root, "AGENTS.md"), "utf8"), /Answer in short lines/);
+  assert.equal(rulesCli(f.root, "check").includes("Every synced file matches"), true);
+  rulesCli(f.root, "unsync"); rulesCli(f.root, "sync", "grok");
+  assert.match(readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8"), /Never skip tests/, "asked for alone, Grok's file carries everything");
   f.done();
 });
 test("syncing twice changes nothing, and Copilot and CLAUDE.md are only touched when they exist", () => {

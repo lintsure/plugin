@@ -10,7 +10,7 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname, relative, basename, resolve } from "node:path";
 import { builtinModules } from "node:module";
-import { quiet, say, input, off, state, rules, report, globMatch, excepted, safePattern, matchRules, guardSetting, holdAnswer, projectFor, useProject } from "./lib.mjs";
+import { failed, quiet, say, input, off, state, rules, report, globMatch, excepted, safePattern, matchRules, guardSetting, holdAnswer, projectFor, useProject } from "./lib.mjs";
 // Which guard on the Guards page a catch kind belongs to (the same map the workspace uses); anything else is Drift Guard.
 const GUARD_OF = { made_up: "code", duplicate: "code", band_aid: "code", test: "code", package: "threat", threat: "threat" };
 import { profileChecks, profile } from "./profile.mjs";
@@ -249,4 +249,4 @@ ${unsureNote}` : ""}` });
   say({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: `Lintsure Drift Guard noticed:\n${lines}${later}\n${ask || MSG_TAIL.guide}${unsureNote ? `
 ${unsureNote}` : ""}` } });
 }
-main().catch(quiet);
+main().catch(failed("Drift Guard"));
