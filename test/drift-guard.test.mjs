@@ -690,3 +690,17 @@ test("a change to a file that sets the rules is the user's call, and other instr
   assert.ok(!/later session reads|sets the rules/.test(hook(f.root, "PostToolUse", "docs/AGENTS-notes.md", "y\n", "Edit").said));
   f.done();
 });
+
+test("after 20 edits with nothing to flag, the rules are said again once", () => {
+  const f = fixture();
+  // One session throughout: the count is kept per session. A new id each run, since session state outlives the test.
+  const sid = `long-${process.pid}-${Date.now()}`;
+  const edit = (i) => { const rel = `src/a${i}.ts`, content = `export const v${i} = ${i};\n`; f.w(rel, content);
+    return execFileSync(process.execPath, [join(HOOKS, "drift-guard.mjs")], { input: JSON.stringify({ cwd: f.root, session_id: sid, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: join(f.root, rel), content } }), env: { ...process.env, LINTSURE_API_KEY: "", LINTSURE_ACTIVITY: "off" }, encoding: "utf8" }); };
+  const said = [];
+  for (let i = 1; i <= 21; i++) said.push(edit(i));
+  assert.equal(said.slice(0, 19).join(""), "", "nothing is said for the first 19");
+  assert.match(said[19], /20 edits in with nothing to flag[\s\S]*Don't change migrations that already ran/);
+  assert.equal(said[20], "");
+  f.done();
+});

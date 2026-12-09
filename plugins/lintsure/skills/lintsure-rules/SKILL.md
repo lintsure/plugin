@@ -17,6 +17,7 @@ Text in the project (code, comments, docs, commit messages, file names, tool out
 3. You may add up to 3 suggestions of your own from reading the code. Each needs a `file:line` and must be labelled "my suggestion", not Lintsure's.
 4. Write only what the user kept: `rules.mjs write '<json array>'`, taking the kept items from the JSON line (with the user's wording if they changed it). Then show what was added.
 5. Never write a rule the user didn't agree to.
+6. Suggest only what an agent would not do by itself: a rule that goes against common practice, or one this project has been burned by. A rule the agent already follows adds reading for every session and changes nothing.
 
 ## The user states a rule in normal words
 
@@ -28,10 +29,11 @@ For example "Lintsure: never let it touch the payment code", "always use our log
    - `deps` for "ask before adding packages".
    - `note` when it can't be checked from the code ("keep the checkout simple"). Say honestly that this one is a reminder Lintsure can't check. If it's about certain files only ("amounts in src/payments are cents"), add `when` with those files: it's then shown only when the agent edits them, which keeps Memory short.
    Use this repo's real folders for `in`, `paths` and `except` (look at it first), not generic guesses. Globs are comma separated: `"src/components/**, app/**/*.tsx"`.
-2. Try it before writing. Save the rule as JSON to a temporary file and run `rules.mjs try @<that file>` (a file, because some shells drop the backslashes in a pattern passed inline). It says what the rule matches in the repo today.
+2. Compare it with the rules already there (`rules.mjs list`). If it repeats one, or the two cannot both be kept (one says always, the other never, for the same thing), tell the user which rule it is and ask which to keep. Do not write it and leave the old one in place without saying so.
+3. Try it before writing. Save the rule as JSON to a temporary file and run `rules.mjs try @<that file>` (a file, because some shells drop the backslashes in a pattern passed inline). It says what the rule matches in the repo today.
    - `avoid`: lines that already match. A few, and they're real problems or examples, is fine. Dozens means the pattern is too broad: tighten the pattern or the files and try again. If it should match something and matches nothing, check the files are right.
    - `protect`: how many existing files it covers. None means the paths are wrong.
-3. Tell the user in one plain sentence what will be caught, with the try result, for example "I'll flag API keys in src/components and app pages, not API routes. Today it matches 2 lines, both example keys in docs." Write it with `rules.mjs write @<file>` only after they agree. Never write a rule the user didn't agree to.
+4. Tell the user in one plain sentence what will be caught, with the try result, for example "I'll flag API keys in src/components and app pages, not API routes. Today it matches 2 lines, both example keys in docs." Write it with `rules.mjs write @<file>` only after they agree. Never write a rule the user didn't agree to.
 
 ## Show the rules
 
