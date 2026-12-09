@@ -8,7 +8,7 @@
 // Grok sets GROK_HOOK_EVENT on every hook it runs; that is how a hook knows it is there.
 export const inGrok = () => !!process.env.GROK_HOOK_EVENT;
 
-const TOOLS = { run_terminal_command: "Bash", search_replace: "Edit", write_file: "Write", create_file: "Write", edit_file: "Edit", read_file: "Read", list_dir: "LS", grep: "Grep" };
+const TOOLS = { Shell: "Bash", StrReplace: "Edit", run_terminal_command: "Bash", search_replace: "Edit", write_file: "Write", create_file: "Write", edit_file: "Edit", read_file: "Read", list_dir: "LS", grep: "Grep" };
 
 /** Grok's hook event -> the Claude Code event the guards read. Already-Claude-shaped input passes through untouched. */
 export function fromGrok(ev) {

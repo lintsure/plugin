@@ -220,14 +220,23 @@ test("switching off a test is noticed even without a rule", () => {
 
 // --- one rules file for every agent ----------------------------------------------------------------------------
 const rulesCli = (root, ...a) => execFileSync("node", [RULES, ...a], { cwd: root, env, encoding: "utf8" });
-test("sync writes the rules to AGENTS.md and Grok Build and keeps the user's own text", () => {
+test("sync writes the rules to AGENTS.md and keeps the user's own text; Grok Build's file holds only what AGENTS.md lacks", () => {
   const f = fixture();
   f.w("AGENTS.md", "# How we work\n\nRun npm test before you finish.\n");
   rulesCli(f.root, "sync");
   const agents = readFileSync(join(f.root, "AGENTS.md"), "utf8");
   assert.match(agents, /^# How we work\n\nRun npm test before you finish\./);
   assert.match(agents, /<!-- lintsure:rules:start -->[\s\S]*Don't change migrations that already ran\. \(Files: migrations\/\*\*\)[\s\S]*<!-- lintsure:rules:end -->/);
-  assert.match(readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8"), /Project rules from Lintsure[\s\S]*Never skip tests/);
+  assert.match(agents, /Never skip tests/);
+  assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")), "Grok Build reads AGENTS.md, so a second copy is not written");
+  rulesCli(f.root, "write", JSON.stringify([{ kind: "note", text: "Answer in short lines.", agents: ["grok"] }]));
+  rulesCli(f.root, "sync");
+  // Grok Build's app reads AGENTS.md and not .grok/rules, so a rule for Grok alone goes to AGENTS.md, marked.
+  assert.match(readFileSync(join(f.root, "AGENTS.md"), "utf8"), /Answer in short lines\. \(Only for: grok\)/);
+  assert.throws(() => readFileSync(join(f.root, ".grok/rules/lintsure.md")), "still no second copy");
+  assert.equal(rulesCli(f.root, "check").includes("Every synced file matches"), true);
+  rulesCli(f.root, "unsync"); rulesCli(f.root, "sync", "grok");
+  assert.match(readFileSync(join(f.root, ".grok/rules/lintsure.md"), "utf8"), /Never skip tests/, "asked for alone, Grok's file carries everything");
   f.done();
 });
 test("syncing twice changes nothing, and Copilot and CLAUDE.md are only touched when they exist", () => {
@@ -679,5 +688,19 @@ test("a change to a file that sets the rules is the user's call, and other instr
   // An ordinary file, and a file with a similar name, get neither.
   f.w("docs/AGENTS-notes.md", "x\n");
   assert.ok(!/later session reads|sets the rules/.test(hook(f.root, "PostToolUse", "docs/AGENTS-notes.md", "y\n", "Edit").said));
+  f.done();
+});
+
+test("after 20 edits with nothing to flag, the rules are said again once", () => {
+  const f = fixture();
+  // One session throughout: the count is kept per session. A new id each run, since session state outlives the test.
+  const sid = `long-${process.pid}-${Date.now()}`;
+  const edit = (i) => { const rel = `src/a${i}.ts`, content = `export const v${i} = ${i};\n`; f.w(rel, content);
+    return execFileSync(process.execPath, [join(HOOKS, "drift-guard.mjs")], { input: JSON.stringify({ cwd: f.root, session_id: sid, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: join(f.root, rel), content } }), env: { ...process.env, LINTSURE_API_KEY: "", LINTSURE_ACTIVITY: "off" }, encoding: "utf8" }); };
+  const said = [];
+  for (let i = 1; i <= 21; i++) said.push(edit(i));
+  assert.equal(said.slice(0, 19).join(""), "", "nothing is said for the first 19");
+  assert.match(said[19], /20 edits in with nothing to flag[\s\S]*Don't change migrations that already ran/);
+  assert.equal(said[20], "");
   f.done();
 });

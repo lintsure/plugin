@@ -10,7 +10,7 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname, relative, basename, resolve } from "node:path";
 import { builtinModules } from "node:module";
-import { quiet, say, input, off, state, rules, report, globMatch, excepted, safePattern, matchRules, guardSetting, holdAnswer, projectFor, useProject } from "./lib.mjs";
+import { failed, quiet, say, input, off, state, rules, report, globMatch, excepted, safePattern, matchRules, guardSetting, holdAnswer, projectFor, useProject } from "./lib.mjs";
 // Which guard on the Guards page a catch kind belongs to (the same map the workspace uses); anything else is Drift Guard.
 const GUARD_OF = { made_up: "code", duplicate: "code", band_aid: "code", test: "code", package: "threat", threat: "threat" };
 import { profileChecks, profile } from "./profile.mjs";
@@ -224,7 +224,16 @@ async function main() {
     : new Set(checks(phase, inp, data, root, abs, rel, whole, whole).map(sig));
   const back = phase === "pre" ? [] : Object.entries(s.raised).filter(([k]) => k.startsWith(`${rel}|`) && !now.has(k) && !inFile.has(k)).map(([k, id]) => { delete s.raised[k]; return id; }).filter(Boolean);
   let fresh = found.filter((f) => !(sig(f) in s.raised));
-  if (!fresh.length) { if (back.length) await report({ events: [], returned: back }); save(); quiet(); }
+  if (!fresh.length) {
+    if (back.length) await report({ events: [], returned: back });
+    // Rule-following fades as a session goes on, so after every 20 edits with nothing to report the rules are said again.
+    if (phase === "post") s.calm = (s.calm ?? 0) + 1;
+    save();
+    const said = (data.rules ?? []).filter((r) => r.text).slice(0, 12);
+    if (phase === "post" && mode !== "quiet" && said.length && s.calm % 20 === 0)
+      say({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: `Lintsure: ${s.calm} edits in with nothing to flag. This project's rules still hold:\n${said.map((r) => `- ${r.text}`).join("\n")}` } });
+    quiet();
+  }
 
   const outcome = phase === "pre" ? "refused" : s.override ? "overridden" : "caught";
   const ids = await report({ mode, events: fresh.filter((f) => !f.local).map((f) => ({ kind: f.kind, ruleId: f.ruleId, project, file: rel, line: f.line, detail: f.public || f.detail, outcome })), returned: back });
@@ -249,4 +258,4 @@ ${unsureNote}` : ""}` });
   say({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: `Lintsure Drift Guard noticed:\n${lines}${later}\n${ask || MSG_TAIL.guide}${unsureNote ? `
 ${unsureNote}` : ""}` } });
 }
-main().catch(quiet);
+main().catch(failed("Drift Guard"));

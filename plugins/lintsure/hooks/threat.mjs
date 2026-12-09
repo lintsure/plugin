@@ -9,7 +9,7 @@
 //   Censys, "ARTEX: Agentic Asbestos" (Nov 5, 2026)
 // A match is a reason to look, not proof of an attack: IPs get reassigned, and the FBI asks to vet indicators first.
 // Runs in every mode. Off with LINTSURE_THREAT=off.
-import { quiet, say, input, rules, report, guardSetting } from "./lib.mjs";
+import { failed, quiet, say, input, rules, report, guardSetting } from "./lib.mjs";
 import { segments } from "./danger.mjs";
 
 const FBI = "FBI FLASH-20261113-001";
@@ -81,4 +81,4 @@ async function main() {
   const full = `${reason}${g.note ? ` Team note: ${g.note}` : ""}`;
   say({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: g.mode === 1 ? "deny" : "ask", permissionDecisionReason: g.mode === 1 ? `${full} Don't run or add it; tell the user what you were about to do.` : full } });
 }
-if (process.argv[1] && process.argv[1].endsWith("threat.mjs")) main().catch(quiet);
+if (process.argv[1] && process.argv[1].endsWith("threat.mjs")) main().catch(failed("Threat Guard"));

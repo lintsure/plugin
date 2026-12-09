@@ -3,7 +3,7 @@
   "hooks": {
     "SessionStart": [{ "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex remember" }] }],
     "PreToolUse": [
-      { "matcher": "Bash", "hooks": [
+      { "matcher": "Bash|exec_command|shell", "hooks": [
         { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex danger" },
         { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/agents.mjs\" codex threat" }
       ] },

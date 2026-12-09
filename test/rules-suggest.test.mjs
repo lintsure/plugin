@@ -1,7 +1,7 @@
 // The rules skill offers rules a project already wrote down in CLAUDE.md, AGENTS.md or REVIEW.md, so every agent follows them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,5 +71,58 @@ test("a rule can be for named agents, and rules tied to files go into path-scope
   run("unsync");
   assert.equal(existsSync(join(dir, ".claude/rules/lintsure-1.md")), false);
   assert.equal(read("CLAUDE.md").trim(), "# Mine");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("check passes after a sync and fails when the rules or the synced text change", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ls-check-")), run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, [RULES, ...a], { cwd: dir, encoding: "utf8" }) }; } catch (e) { return { code: e.status, out: String(e.stdout) }; } };
+  mkdirSync(join(dir, ".lintsure"));
+  const rules = (say) => writeFileSync(join(dir, ".lintsure", "rules.yml"), `mode: guide\nrules:\n  - avoid: "console.log"\n    say: "${say}"\n  - protect: "migrations/**"\n    say: "Leave old migrations alone."\n`);
+  rules("Use the logger."); writeFileSync(join(dir, "CLAUDE.md"), "# Notes\n");
+  run("sync", "agents,claude");
+  assert.equal(run("check").code, 0);
+  rules("Use the project logger.");
+  const r = run("check"); assert.equal(r.code, 1); assert.match(r.out, /AGENTS\.md/); assert.doesNotMatch(r.out, /CLAUDE\.md/, "CLAUDE.md only reads AGENTS.md in, so it has not changed");
+  run("sync", "agents,claude"); assert.equal(run("check").code, 0);
+  writeFileSync(join(dir, "AGENTS.md"), readFileSync(join(dir, "AGENTS.md"), "utf8").replace("Use the project logger.", "Log however you like."));
+  assert.match(run("check").out, /AGENTS\.md/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("Cursor, Devin Desktop and Cline get a rules file only when named, and check and unsync cover them", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ls-more-")), run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, [RULES, ...a], { cwd: dir, encoding: "utf8" }) }; } catch (e) { return { code: e.status, out: String(e.stdout) }; } };
+  for (const d of [".lintsure", ".cursor", ".clinerules"]) mkdirSync(join(dir, d));
+  writeFileSync(join(dir, ".lintsure", "rules.yml"), 'mode: guide\nrules:\n  - avoid: "console.log"\n    say: "Use the logger."\n');
+  run("sync");
+  assert.throws(() => readFileSync(join(dir, ".cursor", "rules", "lintsure.mdc")), "they read AGENTS.md already, so nothing is written unasked");
+  run("sync", "cursor,cline,windsurf");
+  assert.match(readFileSync(join(dir, ".cursor", "rules", "lintsure.mdc"), "utf8"), /^---\ndescription: [^\n]+\nalwaysApply: true\n---\n\n## Project rules/);
+  assert.match(readFileSync(join(dir, ".clinerules", "lintsure.md"), "utf8"), /^## Project rules \(from Lintsure\)[\s\S]*Use the logger\./);
+  assert.match(readFileSync(join(dir, ".devin", "rules", "lintsure.md"), "utf8"), /^---\ntrigger: always_on\n---/, "the old name writes the new place");
+  assert.equal(run("check").code, 0);
+  writeFileSync(join(dir, ".clinerules", "lintsure.md"), "## Project rules (from Lintsure)\n\n- Anything goes.\n");
+  assert.match(run("check").out, /Cline/);
+  run("unsync");
+  for (const f of [".cursor/rules/lintsure.mdc", ".clinerules/lintsure.md", ".devin/rules/lintsure.md"]) assert.throws(() => readFileSync(join(dir, f)), f);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("CLAUDE.md reads AGENTS.md in with an import, so the rules are written once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ls-claude-")), run = (...a) => { try { return { code: 0, out: execFileSync(process.execPath, [RULES, ...a], { cwd: dir, encoding: "utf8" }) }; } catch (e) { return { code: e.status, out: String(e.stdout) }; } };
+  mkdirSync(join(dir, ".lintsure"));
+  writeFileSync(join(dir, ".lintsure", "rules.yml"), 'mode: guide\nrules:\n  - avoid: "console.log"\n    say: "Use the logger."\n');
+  writeFileSync(join(dir, "CLAUDE.md"), "# Notes\n");
+  run("sync");
+  const claude = readFileSync(join(dir, "CLAUDE.md"), "utf8");
+  assert.match(claude, /^# Notes\n[\s\S]*^@AGENTS\.md$/m); assert.doesNotMatch(claude, /Use the logger/);
+  assert.match(readFileSync(join(dir, "AGENTS.md"), "utf8"), /Use the logger\./);
+  assert.equal(run("check").code, 0);
+  run("sync"); assert.equal(readFileSync(join(dir, "CLAUDE.md"), "utf8"), claude, "a second sync changes nothing");
+  // The project already imports AGENTS.md itself: Lintsure adds nothing.
+  writeFileSync(join(dir, "CLAUDE.md"), "# Notes\n\n@AGENTS.md\n"); run("sync", "agents,claude");
+  assert.doesNotMatch(readFileSync(join(dir, "CLAUDE.md"), "utf8"), /lintsure:rules/);
+  // Asked for alone, with no AGENTS.md block, CLAUDE.md carries the rules itself.
+  run("unsync"); writeFileSync(join(dir, "CLAUDE.md"), "# Notes\n"); run("sync", "claude");
+  assert.match(readFileSync(join(dir, "CLAUDE.md"), "utf8"), /Use the logger\./);
   rmSync(dir, { recursive: true, force: true });
 });

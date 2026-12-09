@@ -15,6 +15,13 @@ const tag = createHash("sha256").update(KEY).digest("hex").slice(0, 12);
 
 export const quiet = () => process.exit(0);
 // In Grok Build the answer is translated to its format (grok.mjs); an answer it would ignore is not printed.
+/** For a guard that crashed. Grok Build lets the action through unless a hook says deny in so many words, so before a
+ *  tool runs there the guard says it: an action nobody checked is held for the user. Everywhere else it stays silent. */
+export const failed = (guard) => (e) => {
+  if (inGrok() && /^pretooluse$/i.test(process.env.GROK_HOOK_EVENT || "") && (process.env.LINTSURE_HOOK || "").toLowerCase() !== "off")
+    say({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `Lintsure ${guard} could not check this action (${String(e?.message ?? e).slice(0, 120)}), so it was held. Tell the user. To switch the guards off, set LINTSURE_HOOK=off.` } });
+  quiet();
+};
 export const say = (o) => { const out = inGrok() ? toGrok(o) : o; if (out) process.stdout.write(JSON.stringify(out)); process.exit(0); };
 // Reports carry a short hash of the session id (never the id itself), so the workspace can group one session's events.
 let SESSION = null, CWD = null;
