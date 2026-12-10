@@ -5,7 +5,7 @@
     "url": "https://lintsure.com"
   },
   "metadata": {
-    "description": "Keep your AI coding agents on track and in context. Guardrails for Claude Code that hold the agent to your rules, ask before risky commands run, notice when it loops, and check its code for security and privacy problems. Runs locally; an optional workspace needs an API key."
+    "description": "Keep your AI coding agents on track and in context. Guardrails for Claude Code, Grok Build, Codex and Gemini CLI that hold the agent to your rules, ask before risky commands run, notice when it loops, and check its code for security and privacy problems. Runs locally; an optional workspace needs an API key."
   },
   "plugins": [
     {

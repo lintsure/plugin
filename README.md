@@ -1,14 +1,14 @@
-# Lintsure for Claude Code, Codex, Grok Build (Cursor) & Antigravity (Gemini CLI)
+# Lintsure plugin for Claude Code, Grok Build, Codex and Gemini CLI
 
 **Catch your AI coding agent's mistakes before they ship.**
 
-Open-source guardrails for Claude Code and Grok Build, plus Gemini CLI and Codex through adapters. Lintsure keeps your agent working to the rules you set in `.lintsure/rules.yml`, asks you before destructive commands run, and checks the code it writes against the security and compliance standards you connect: OWASP, GDPR, the EU AI Act and more. Everything runs on your machine and sends nothing to lintsure.com. A hosted workspace (beta) is optional and only used when you add an API key.
+Open-source guardrails for Claude Code and Grok Build, plus Gemini CLI and Codex through adapters. Lintsure keeps your agent working to the rules you set in `.lintsure/rules.yml`, asks you before destructive commands run, and checks the code it writes against the security and compliance standards you connect: OWASP, GDPR, the EU AI Act and more. Everything runs on your machine and sends nothing to lintsure.com. A hosted workspace, still in development, is optional and only used when you add an API key.
 
 **What it does in a session**
 
 | Piece | What it does | When it runs |
 | --- | --- | --- |
-| Drift Guard | Checks each edit against your `.lintsure/rules.yml` (code to avoid, files to protect, no new dependencies) and against the code that exists: imports of missing files or packages, calls to functions that don't exist, copies of existing code, test tampering, lookalike packages, secrets | Before or after each Edit, Write and MultiEdit |
+| Drift Guard | Checks each edit against your `.lintsure/rules.yml` (code to avoid, files to protect, no new dependencies) and against the code that exists: imports of missing files or packages, imports of names a file doesn't export, copies of existing code, test tampering, lookalike packages, secrets | Before or after each Edit, Write and MultiEdit |
 | Danger Guard | Sends risky commands to your permission prompt with the reason and a safer option: deleting (`rm -rf src`, `DROP TABLE`, `git push --force`, `git reset --hard`), printing or sending secrets (`cat .env`, `printenv`), turning off antivirus or clearing logs, making something start on its own, piping a download into a shell, and giving a container the host (`--privileged`, the Docker socket). It reads commands the way the shell runs them, so quoting, `sudo`, `bash -c` and `eval` don't hide them. Text that only mentions them, like `grep "rm -rf"`, passes | Before each shell command |
 | Loop Guard | Tells the agent, once, when it has made the same call 5 times with no code change in between (the same failing command, the same file read again), so it changes approach. Edits reset the count. `LINTSURE_LOOP=off` turns it off | After each tool call |
 | Threat Guard | Asks before the agent pulls in known AI attack tooling or infrastructure named in public advisories | Before shell commands and edits |
@@ -20,9 +20,9 @@ Open-source guardrails for Claude Code and Grok Build, plus Gemini CLI and Codex
 
 The guards are deterministic pattern checks, not an AI model: fast, the same every time. They are seatbelts, not a sandbox. Not an audit or legal advice.
 
-**Other agents.** Grok Build loads this plugin as it is and runs the same hooks. Gemini CLI (`gemini/hooks.json`) and Codex (`codex/hooks.json`) run the same guards through small adapters, so every agent checks the same things.
+**Other agents.** Grok Build loads this plugin as it is and runs the same hooks. Gemini CLI (`plugins/lintsure/gemini/hooks.json`) and Codex (`plugins/lintsure/codex/hooks.json`) run the same guards through small adapters. Codex and Gemini CLI get Memory at session start, not at each prompt. The notes below say what differs in Grok Build.
 
-**Skills in other agents.** The skills are standard `SKILL.md` folders. From a clone of this repo, one command copies them to every agent it finds (Codex and OpenCode in `~/.agents/skills`, Codex in `~/.codex/skills`, Gemini CLI in `~/.gemini/skills`):
+**Skills in other agents.** The skills are standard `SKILL.md` folders. From a clone of this repo, one command copies them to every agent it finds (Codex in `~/.agents/skills`, which OpenCode also reads, in beta, Codex in `~/.codex/skills`, Gemini CLI in `~/.gemini/skills`):
 
 ```bash
 node scripts/install-skills.mjs            # install for the agents found
@@ -66,9 +66,9 @@ In Grok Build the guards still block a risky command or edit (an "ask" becomes a
 
 The guards for Grok Build, Codex and Gemini CLI are new. Tell us if one misbehaves.
 
-**Local (no account):** that's it. Without `LINTSURE_API_KEY`, nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Package Guard looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
+**Local (no account):** that's it. Without `LINTSURE_API_KEY`, nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Drift Guard's package check looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
 
-**Hosted workspace (beta):** set your key (create one at lintsure.com/app/keys) before starting Claude Code, and add the workspace connector:
+**Hosted workspace (in development):** set your key (create one at lintsure.com/app/keys) before starting Claude Code, and add the workspace connector:
 
 ```bash
 export LINTSURE_API_KEY=lsk_...
@@ -79,8 +79,11 @@ claude mcp add --transport http lintsure-workspace https://lintsure.com/mcp --he
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `LINTSURE_API_KEY` | none | Connects the workspace connector and lets the hook report scans and respect decisions. |
-| `LINTSURE_HOOK` | on | `off` disables the end-of-task check. |
+| `LINTSURE_API_KEY` | none | Connects the workspace. With a key the hooks fetch your workspace rules, decisions and messages. They send each catch (rule, file, line and a one-line detail, which can quote a short piece of the line), and each scan's open findings with the project name, repo, branch and commit. They never send whole files. |
+| `LINTSURE_HOOK` | on | `off` turns off every guard and the end-of-task check. |
+| `LINTSURE_DRIFT`, `LINTSURE_DANGER`, `LINTSURE_THREAT`, `LINTSURE_LOOP` | on | `off` turns off that one guard. `LINTSURE_DRIFT=off` also turns off Memory. |
+| `LINTSURE_LOOP_SAME` | 5 | How many identical calls in a row count as a loop. The lowest is 2. |
+| `LINTSURE_PACKAGES` | online | `offline` stops the lookup of new packages on npm and OSV. |
 | `LINTSURE_ACTIVITY` | on | `off` stops writing `.lintsure/activity.jsonl`. |
 | `LINTSURE_MEMORY_CHARS` | 3500 | How long Memory may get before lists are shortened to "(+N more)". |
 | `LINTSURE_RECORD` | off | `1` saves each hook input (paths relative, keys masked) to `.lintsure/replay/inbox.jsonl`, for the guard replay test in `scripts/replay.mjs`. |

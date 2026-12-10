@@ -43,7 +43,7 @@ Run `rules.mjs list` and show the list.
 
 Other agents (Grok Build, Codex, Copilot, Gemini CLI, and Claude Code without the plugin) read their own instruction files. When the user wants them to follow the same rules, or after setting up rules for the first time, offer once:
 
-1. Run `rules.mjs sync`. It writes the rules to `AGENTS.md`, which Grok Build, Codex, Cursor and others read (a rule written for Codex or Grok Build alone is written there too, marked with who it is for), plus `.github/copilot-instructions.md`, `CLAUDE.md` and `GEMINI.md` if those files exist. To pick, pass targets: `rules.mjs sync agents,grok,copilot,claude,gemini`. Cursor, Devin Desktop (formerly Windsurf) and Cline already read `AGENTS.md`, so they need nothing more; to give one its own rules file as well, name it: `rules.mjs sync cursor`, `devin` or `cline`. Rules tied to files are written as path-scoped files for Claude Code (`.claude/rules/`) and Copilot (`.github/instructions/`), so those agents load them only for matching files.
+1. Run `rules.mjs sync`. It writes the rules to `AGENTS.md`, which Grok Build, Codex and others read (a rule written for Codex or Grok Build alone is written there too, marked with who it is for), plus `.github/copilot-instructions.md`, `CLAUDE.md` and `GEMINI.md` if those files exist. To pick, pass targets: `rules.mjs sync agents,grok,copilot,claude,gemini`. Devin Desktop and Cline already read `AGENTS.md`, so they need nothing more; to give one its own rules file as well, name it: `rules.mjs sync devin` or `cline`. Both are in beta. Rules tied to files are written as path-scoped files for Claude Code (`.claude/rules/`) and Copilot (`.github/instructions/`), so those agents load them only for matching files.
 
    A rule can be for named agents only. When the user says so ("Lintsure: Codex must never touch the migrations"), add `"agents": "codex"` to the rule's JSON. The ids are claude, grok, codex, gemini and copilot, and several go in one comma list. Without it the rule is for every agent. The rules file belongs to the project it sits in, so each project keeps its own rules.
 2. In shared files Lintsure only writes its own marked block; the user's text stays as it is. Tell the user which files changed.
@@ -51,7 +51,7 @@ Other agents (Grok Build, Codex, Copilot, Gemini CLI, and Claude Code without th
 4. To keep them in step in CI: `rules.mjs check` exits 1 when a synced file no longer matches `.lintsure/rules.yml`, so a rules change with no sync fails the build.
 5. To take it out again: `rules.mjs unsync`.
 
-Be honest about what this does: other agents read the rules as instructions. Lintsure checks them automatically only in Claude Code with this plugin (CI checks come with the next engine release).
+Be honest about what this does: other agents read the rules as instructions. Lintsure checks them automatically only where this plugin is installed: Claude Code, Grok Build, Codex and Gemini CLI. In CI, `lintsure rules check` fails the job when a synced file no longer matches.
 
 ## Notes
 
