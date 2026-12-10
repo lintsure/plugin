@@ -160,7 +160,7 @@ export function testGuard(rel, added, before, whole) {
     else if (lostChecks > 0) out.push({ kind: "test", line: 0, detail: `Removes ${lostChecks} check${lostChecks > 1 ? "s" : ""} from the tests. Fix the code instead of removing what the test checks.` });
     if (count(added, TRIVIAL) > count(before, TRIVIAL)) out.push({ kind: "test", line: lineAt(TRIVIAL), detail: "Adds a check that can't fail (like expect(true).toBe(true)). It tests nothing." });
     const was = expectations(before), now = expectations(added);
-    for (const [expr, val] of now) if (was.has(expr) && was.get(expr) !== val) { out.push({ kind: "test", line: lineOf(whole, expr), detail: `Changes what the test expects for ${expr.slice(0, 40)} (${was.get(expr).slice(0, 20)} to ${val.slice(0, 20)}). Only do that if the old value was wrong, not to match a bug.` }); break; }
+    for (const [expr, val] of now) if (was.has(expr) && was.get(expr) !== val) { out.push({ kind: "test", line: lineOf(whole, expr), detail: `Changes what the test expects for ${expr.slice(0, 40)} (${was.get(expr).slice(0, 20)} to ${val.slice(0, 20)}). Only do that if the old value was wrong, not to match a bug.`, public: "Changes what a test expects." }); break; }
   } else if (SRC.test(rel) && count(added, HARNESS) > count(before, HARNESS)) {
     out.push({ kind: "test", line: lineOf(whole, (added.match(HARNESS) || [""])[0]), detail: "Makes the code behave differently when tests run. Tests then check something other than what ships." });
   }
