@@ -79,7 +79,7 @@ claude mcp add --transport http lintsure-workspace https://lintsure.com/mcp --he
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `LINTSURE_API_KEY` | none | Connects the workspace. With a key the hooks fetch your workspace rules, decisions and messages. They send each catch (rule, file, line and a one-line detail that can name a file, an import or a package), and each scan's open findings with the project name, repo, branch and commit. They never send lines of code. |
+| `LINTSURE_API_KEY` | none | Connects the workspace. With a key the hooks fetch your workspace rules, decisions and messages. They send each catch (rule, file, line and a one-line detail that can quote a short piece of the changed line), and each scan's open findings with the project name, repo, branch and commit. Without a key, your code stays with you and your agent. With a key, the workspace can receive these short pieces of code, so the dashboard can show where the problem is. |
 | `LINTSURE_HOOK` | on | `off` turns off every guard and the end-of-task check. |
 | `LINTSURE_DRIFT`, `LINTSURE_DANGER`, `LINTSURE_THREAT`, `LINTSURE_LOOP` | on | `off` turns off that one guard. `LINTSURE_DRIFT=off` also turns off Memory. |
 | `LINTSURE_LOOP_SAME` | 5 | How many identical calls in a row count as a loop. The lowest is 2. |
