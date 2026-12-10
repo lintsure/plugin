@@ -189,6 +189,7 @@ export function isPrivate(root, rel) {
 const ruleKey = (t) => (t ? createHash("sha256").update(String(t)).digest("hex").slice(0, 12) : undefined);
 export function activity(root, body) {
   for (const e of body.events || []) e.id ||= randomUUID(); // the caller reads this id back, logged or not
+  if (body.passes) body.passesId ||= randomUUID();
   if ((process.env.LINTSURE_ACTIVITY || "").toLowerCase() === "off") return 0;
   const at = new Date().toISOString(), rows = [], who = { agent: agentName(), session: SESSION };
   for (const e of body.events || []) {
@@ -197,7 +198,7 @@ export function activity(root, body) {
   }
   for (const id of body.corrected || []) rows.push({ at, id: randomUUID(), type: "correction", catch: id, project: body.project, ...who });
   if (body.change) rows.push({ at, id: randomUUID(), type: "decision", scope: body.change.scope, rule: body.change.ruleId, project: body.change.project, file: isPrivate(root, body.change.item) ? undefined : body.change.item, ...who });
-  if (body.passes) rows.push({ at, id: randomUUID(), type: "passes", count: body.passes, project: body.project, ...who });
+  if (body.passes) rows.push({ at, id: body.passesId, type: "passes", count: body.passes, project: body.project, ...who });
   if (body.scan) rows.push({ at, id: randomUUID(), type: "scan", ...body.scan, ...who });
   if (!rows.length) return 0;
   try {
@@ -213,10 +214,11 @@ export async function report(body) {
   const root = body.root || CWD || process.cwd();
   activity(root, body);
   if (!KEY) return [];
-  // What only the local log needs stays off the wire (the folder path, local ids, rule words), and a file marked
-  // private is not named there either.
+  // What only the local log needs stays off the wire (the folder path, corrected ids, rule words), and a file marked
+  // private is not named there either. Each event and pass count keeps its id, so the workspace stores it once
+  // even when the local log is sent later.
   const { root: _root, corrected: _corrected, ...rest } = body;
-  const events = (body.events || []).map(({ id: _id, rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : e));
+  const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : e));
   try {
     const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION }), signal: AbortSignal.timeout(3000) });
     return r.ok ? (await r.json()).ids || [] : [];
