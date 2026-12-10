@@ -704,3 +704,19 @@ test("after 20 edits with nothing to flag, the rules are said again once", () =>
   assert.equal(said[20], "");
   f.done();
 });
+
+test("activity log: with no key, a catch has an id, project and agent, and going back writes a correction that names it", () => {
+  const { root, done } = fixture();
+  // One session for both edits: the correction belongs to the session that was caught.
+  const edit = (content) => { writeFileSync(join(root, "src/a.ts"), content);
+    try { execFileSync("node", [join(HOOKS, "drift-guard.mjs")], { input: JSON.stringify({ session_id: "same1", cwd: root, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: join(root, "src/a.ts"), content } }), env: { ...env, LINTSURE_ACTIVITY: "" }, encoding: "utf8" }); } catch { /* a blocking exit is fine */ } };
+  edit("import { nothere } from './missing';\nexport const a = nothere;\n");
+  edit("export const a = 1;\n");
+  const rows = readFileSync(join(root, ".lintsure", "activity.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const caught = rows.find((r) => r.type === "catch" && r.file === "src/a.ts"), fixed = rows.find((r) => r.type === "correction");
+  assert.ok(caught?.id && caught.project && caught.agent === "claude" && caught.session, JSON.stringify(caught));
+  assert.equal(fixed?.catch, caught.id);
+  assert.equal(new Set(rows.map((r) => r.id)).size, rows.length, "every row has its own id");
+  assert.ok(rows.every((r) => !("detail" in r) && !("code" in r)));
+  done();
+});

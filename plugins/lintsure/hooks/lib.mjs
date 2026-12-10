@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, appendFileSync, statSync, renam
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, basename, dirname, resolve, relative, isAbsolute } from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
 
 export const API = (process.env.LINTSURE_URL || "https://lintsure.com").replace(/\/$/, "");
@@ -25,11 +25,15 @@ export const failed = (guard) => (e) => {
 export const say = (o) => { const out = inGrok() ? toGrok(o) : o; if (out) process.stdout.write(JSON.stringify(out)); process.exit(0); };
 // Reports carry a short hash of the session id (never the id itself), so the workspace can group one session's events.
 let SESSION = null, CWD = null;
+/** For scripts that read their own input: sets the session the log rows and reports carry. */
+export const useSession = (id) => { if (id) SESSION = createHash("sha256").update(String(id)).digest("hex").slice(0, 16); };
+// The adapters for Codex and Gemini CLI name their agent; Grok Build is known by its own variable; the rest is Claude Code.
+export const agentName = () => process.env.LINTSURE_AGENT || (inGrok() ? "grok" : "claude");
 export function input() {
   let inp = {}; try { inp = JSON.parse(readFileSync(0, "utf8") || "{}"); } catch { /* empty */ }
   if (inGrok()) inp = fromGrok(inp);
   if (inp.cwd) CWD = inp.cwd;
-  if (inp.session_id) SESSION = createHash("sha256").update(String(inp.session_id)).digest("hex").slice(0, 16);
+  useSession(inp.session_id);
   if ((process.env.LINTSURE_RECORD || "") === "1") record(inp);
   return inp;
 }
@@ -126,8 +130,7 @@ export function fileRules(root) {
 /** Rules and memory from the workspace, plus the repo's own rules file. Cached for 60 seconds; a stale copy is used
  *  when the workspace can't be reached, and the file rules work with no workspace at all. */
 export async function rules(root, fresh = false) {
-  // The adapters for Codex and Gemini CLI name their agent; Grok Build is known by its own variable; the rest is Claude Code.
-  const agent = process.env.LINTSURE_AGENT || (inGrok() ? "grok" : "claude"), every = fileRules(root);
+  const agent = agentName(), every = fileRules(root);
   const p = project(root), local = Object.assign(every.filter((r) => !r.agents || r.agents.includes(agent)), { mode: every.mode });
   const ws = KEY ? await wsRules(p, fresh) : null;
   // The repo's own mode wins, then the workspace setting, then Guide.
@@ -177,18 +180,25 @@ export function isPrivate(root, rel) {
   try { return PRIVATE.test(readFileSync(join(root, rel), "utf8").slice(0, 2000)); } catch { return false; }
 }
 
-/** Local activity log: one JSON line per catch, decision or scan in .lintsure/activity.jsonl, with or without an API key.
- *  Kind, rule, file, line and outcome only: never code, prompts, secrets or the reason text. Private files are left
- *  out. Rolled over at 1 MB (one previous file kept). LINTSURE_ACTIVITY=off turns it off. Never throws. */
+/** Local activity log: one JSON line per catch, correction, decision or scan in .lintsure/activity.jsonl, with or
+ *  without an API key. Kind, rule, file, line, outcome, project and agent only: never code, prompts, secrets or the
+ *  reason text. Each row has its own id, so a later upload can skip what was already sent. A rule's number in
+ *  rules.yml moves when the file is edited, so ruleKey (a short hash of the rule's words) says which rule it was.
+ *  A correction row names the catch the agent went back on. Private files are left out. Rolled over at 1 MB (one
+ *  previous file kept). LINTSURE_ACTIVITY=off turns it off. Never throws. */
+const ruleKey = (t) => (t ? createHash("sha256").update(String(t)).digest("hex").slice(0, 12) : undefined);
 export function activity(root, body) {
+  for (const e of body.events || []) e.id ||= randomUUID(); // the caller reads this id back, logged or not
   if ((process.env.LINTSURE_ACTIVITY || "").toLowerCase() === "off") return 0;
-  const at = new Date().toISOString(), rows = [];
+  const at = new Date().toISOString(), rows = [], who = { agent: agentName(), session: SESSION };
   for (const e of body.events || []) {
     if (isPrivate(root, e.file)) continue;
-    rows.push({ at, type: "catch", kind: e.kind, rule: e.ruleId, file: e.file, line: e.line, outcome: e.outcome || "caught", session: SESSION });
+    rows.push({ at, id: e.id, type: "catch", kind: e.kind, rule: e.ruleId, ruleKey: ruleKey(e.rule), project: e.project, file: e.file, line: e.line, outcome: e.outcome || "caught", ...who });
   }
-  if (body.change) rows.push({ at, type: "decision", scope: body.change.scope, rule: body.change.ruleId, file: isPrivate(root, body.change.item) ? undefined : body.change.item, session: SESSION });
-  if (body.scan) rows.push({ at, type: "scan", ...body.scan, session: SESSION });
+  for (const id of body.corrected || []) rows.push({ at, id: randomUUID(), type: "correction", catch: id, project: body.project, ...who });
+  if (body.change) rows.push({ at, id: randomUUID(), type: "decision", scope: body.change.scope, rule: body.change.ruleId, project: body.change.project, file: isPrivate(root, body.change.item) ? undefined : body.change.item, ...who });
+  if (body.passes) rows.push({ at, id: randomUUID(), type: "passes", count: body.passes, project: body.project, ...who });
+  if (body.scan) rows.push({ at, id: randomUUID(), type: "scan", ...body.scan, ...who });
   if (!rows.length) return 0;
   try {
     const d = join(root, ".lintsure"), f = join(d, "activity.jsonl");
@@ -200,10 +210,15 @@ export function activity(root, body) {
 }
 
 export async function report(body) {
-  activity(body.root || CWD || process.cwd(), body);
+  const root = body.root || CWD || process.cwd();
+  activity(root, body);
   if (!KEY) return [];
+  // What only the local log needs stays off the wire (the folder path, local ids, rule words), and a file marked
+  // private is not named there either.
+  const { root: _root, corrected: _corrected, ...rest } = body;
+  const events = (body.events || []).map(({ id: _id, rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : e));
   try {
-    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...body, session: SESSION }), signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION }), signal: AbortSignal.timeout(3000) });
     return r.ok ? (await r.json()).ids || [] : [];
   } catch { return []; }
 }

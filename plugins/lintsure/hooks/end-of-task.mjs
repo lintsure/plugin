@@ -8,7 +8,7 @@
 //   Everything else is stored and the user gets one short note. Clean runs are silent. Any error is silent.
 // Turn it off with LINTSURE_HOOK=off.
 import { execFileSync, execSync } from "node:child_process";
-import { activity, project, wsRules, state, report } from "./lib.mjs";
+import { activity, project, wsRules, state, report, useSession } from "./lib.mjs";
 import { resolve, relative, sep } from "node:path";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,9 +30,11 @@ async function main() {
   if (input.stop_hook_active) quiet(); // we already spoke once in this stop; let Claude finish
   const cwd = input.cwd || process.cwd();
 
-  // Edits Drift Guard checked and passed this task: one count to the workspace, then reset (a count, nothing else).
+  // Edits Drift Guard checked and passed this task: one count to the local log, and to the workspace when there is a
+  // key, then reset (a count, nothing else).
+  useSession(input.session_id);
   const st = state(input.session_id);
-  if (KEY && st.s.passes) { await report({ root: cwd, events: [], passes: st.s.passes, project: basename(cwd) }); st.s.passes = 0; st.save(); }
+  if (st.s.passes) { await report({ root: cwd, events: [], passes: st.s.passes, project: basename(cwd) }); st.s.passes = 0; st.save(); }
   // Workspace switches: a paused agent, or the End-of-Task Scan turned off on the Guards page, skips the scan.
   const wsSet = KEY ? await wsRules(project(cwd)).catch(() => null) : null;
   if (wsSet?.paused || wsSet?.guards?.end?.enabled === false) quiet();
@@ -102,7 +104,7 @@ async function scanRoot(cwd, input, deeper) {
   const all = (report.findings || []).filter((f) => f.status !== "accepted");
   const name = basename(cwd);
   // Local activity log: counts and the policy code only, so the local dashboard can show runs without an account.
-  activity(cwd, { scan: { open: all.length, gap: all.filter((f) => f.status === "gap").length, partial: all.filter((f) => f.status === "partial").length, policy: report.policy?.fingerprint, rules: report.rulesVersion } });
+  activity(cwd, { scan: { open: all.length, gap: all.filter((f) => f.status === "gap").length, partial: all.filter((f) => f.status === "partial").length, policy: report.policy?.fingerprint, rules: report.rulesVersion, project: name } });
   let commit = "", branch = "";
   try { commit = git(cwd, ["rev-parse", "HEAD"]); branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]); } catch { /* fine */ }
 

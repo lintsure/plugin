@@ -10,7 +10,7 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname, relative, basename, resolve } from "node:path";
 import { builtinModules } from "node:module";
-import { failed, quiet, say, input, off, state, rules, report, globMatch, excepted, safePattern, matchRules, guardSetting, holdAnswer, projectFor, useProject } from "./lib.mjs";
+import { failed, quiet, say, input, off, state, rules, report, activity, globMatch, excepted, safePattern, matchRules, guardSetting, holdAnswer, projectFor, useProject } from "./lib.mjs";
 // Which guard on the Guards page a catch kind belongs to (the same map the workspace uses); anything else is Drift Guard.
 const GUARD_OF = { made_up: "code", duplicate: "code", band_aid: "code", test: "code", package: "threat", threat: "threat" };
 import { profileChecks, profile } from "./profile.mjs";
@@ -222,10 +222,15 @@ async function main() {
   // "Went back" only when the problem is gone from the whole file, not just from the part this edit touched.
   const inFile = phase === "pre" || !Object.keys(s.raised).some((k) => k.startsWith(`${rel}|`)) ? now
     : new Set(checks(phase, inp, data, root, abs, rel, whole, whole).map(sig));
-  const back = phase === "pre" ? [] : Object.entries(s.raised).filter(([k]) => k.startsWith(`${rel}|`) && !now.has(k) && !inFile.has(k)).map(([k, id]) => { delete s.raised[k]; return id; }).filter(Boolean);
+  // Each raised problem has two ids: the workspace's (when there is a key) and the local log's. A correction is told to both.
+  s.local ||= {};
+  const gone = phase === "pre" ? [] : Object.keys(s.raised).filter((k) => k.startsWith(`${rel}|`) && !now.has(k) && !inFile.has(k));
+  const back = gone.map((k) => s.raised[k]).filter(Boolean), corrected = gone.map((k) => s.local[k]).filter(Boolean);
+  for (const k of gone) { delete s.raised[k]; delete s.local[k]; }
   let fresh = found.filter((f) => !(sig(f) in s.raised));
   if (!fresh.length) {
-    if (back.length) await report({ events: [], returned: back });
+    if (back.length) await report({ root, events: [], returned: back, corrected, project });
+    else if (corrected.length) activity(root, { corrected, project });
     // Rule-following fades as a session goes on, so after every 20 edits with nothing to report the rules are said again.
     if (phase === "post") s.calm = (s.calm ?? 0) + 1;
     save();
@@ -236,9 +241,11 @@ async function main() {
   }
 
   const outcome = phase === "pre" ? "refused" : s.override ? "overridden" : "caught";
-  const ids = await report({ mode, events: fresh.filter((f) => !f.local).map((f) => ({ kind: f.kind, ruleId: f.ruleId, project, file: rel, line: f.line, detail: f.public || f.detail, outcome })), returned: back });
+  const sent = fresh.filter((f) => !f.local), events = sent.map((f) => ({ kind: f.kind, ruleId: f.ruleId, rule: f.rule, project, file: rel, line: f.line, detail: f.public || f.detail, outcome }));
+  const ids = await report({ root, mode, events, returned: back, corrected, project });
   // A refused edit never happened, so there's nothing to "go back" from: don't remember it as raised.
-  if (phase === "post") fresh.forEach((f, i) => (s.raised[sig(f)] = ids[i] || ""));
+  // Ids go by finding, not by position: a finding kept local is not in what was sent.
+  if (phase === "post") { fresh.forEach((f) => (s.raised[sig(f)] = "")); sent.forEach((f, i) => { s.raised[sig(f)] = ids[i] || ""; s.local[sig(f)] = events[i].id; }); }
   save();
   if (mode === "quiet") quiet();
   // Inconclusive results (a rule that couldn't finish) are said, never used to refuse or block an edit.
