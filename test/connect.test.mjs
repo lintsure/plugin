@@ -65,6 +65,17 @@ test("the project registers once and its log goes up in order, 40 rows at a time
   await ws.close();
 });
 
+test("a folder that only holds projects is not one: each project inside goes under its own name", async () => {
+  const ws = await workspace(), a = projectWithLog(3, "billing"), parent = dirname(a);
+  mkdirSync(join(parent, "blog", ".lintsure"), { recursive: true });
+  writeFileSync(join(parent, "blog", ".lintsure", "activity.jsonl"), JSON.stringify({ at: "2026-11-02T09:00:00.000Z", id: "blog-0001", type: "catch", kind: "rule", file: "post.md", outcome: "caught" }) + "\n");
+  mkdirSync(join(parent, "notes"));
+  await connect(parent, envFor(ws.url));
+  assert.deepEqual(ws.calls.filter((c) => c.path === "/api/v1/project").map((c) => c.body.name).sort(), ["billing", "blog"]);
+  assert.deepEqual(ws.calls.filter((c) => c.path === "/api/v1/history").map((c) => [c.body.project, c.body.rows.length]).sort(), [["billing", 3], ["blog", 1]]);
+  await ws.close();
+});
+
 test("told to slow down, it waits and finishes", async () => {
   const ws = await workspace((p, n) => (p === "/api/v1/history" && n === 2 ? { status: 429, body: '{"error":"slow_down"}' } : null)), root = projectWithLog(50);
   await connect(root, envFor(ws.url));

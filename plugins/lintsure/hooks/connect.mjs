@@ -83,8 +83,10 @@ async function connectOne(root, deadline) {
 export async function connect(root) {
   if (disabled()) return;
   const deadline = Date.now() + 10 * 60_000;
-  // Projects of their own one or two folders down keep their own log, so each is sent under its own name.
-  for (const r of [root, ...projectsUnder(root).map((p) => join(root, p))]) if (r === root || existsSync(join(r, ".lintsure"))) await connectOne(r, deadline);
+  // Projects of their own one or two folders down keep their own log, so each is sent under its own name. The opened
+  // folder itself counts only when it is a project (it has .lintsure or .git), not when it just holds projects.
+  const isProject = (d) => existsSync(join(d, ".lintsure")) || existsSync(join(d, ".git"));
+  for (const r of [root, ...projectsUnder(root).map((p) => join(root, p))]) if (isProject(r)) await connectOne(r, deadline);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) connect(resolve(process.argv[2] || process.cwd())).catch(() => {});
