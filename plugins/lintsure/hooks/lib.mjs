@@ -176,9 +176,10 @@ export async function wsRules(p, fresh) {
 // A file that says "lintsure:private" in its first lines is never named in the activity log or repeated by Memory.
 const PRIVATE = /lintsure:private/;
 // A file outside the project (a temp folder, another drive): its path says nothing about the project and can name the
-// user's home folder, so the catch is kept and the path is not written to the log or sent.
+// user's home folder, so a live catch is sent without it. The local log keeps it: that file stays on the machine, and
+// `lintsure send` leaves the path out unless the user adds --outside-paths.
 const outside = (rel) => typeof rel === "string" && (rel.startsWith("..") || isAbsolute(rel));
-const placed = (e) => (outside(e.file) ? { ...e, file: undefined, line: undefined } : e);
+export const placed = (e) => (outside(e.file) ? { ...e, file: undefined, line: undefined } : e);
 
 export function isPrivate(root, rel) {
   if (!rel) return false;
@@ -197,9 +198,8 @@ export function activity(root, body) {
   if (body.passes) body.passesId ||= randomUUID();
   if ((process.env.LINTSURE_ACTIVITY || "").toLowerCase() === "off") return 0;
   const at = new Date().toISOString(), rows = [], who = { agent: agentName(), session: SESSION };
-  for (const full of body.events || []) {
-    if (isPrivate(root, full.file)) continue;
-    const e = placed(full);
+  for (const e of body.events || []) {
+    if (isPrivate(root, e.file)) continue;
     rows.push({ at, id: e.id, type: "catch", kind: e.kind, rule: e.ruleId, ruleKey: ruleKey(e.rule), project: e.project, file: e.file, line: e.line, outcome: e.outcome || "caught", ...who });
   }
   for (const id of body.corrected || []) rows.push({ at, id: randomUUID(), type: "correction", catch: id, project: body.project, ...who });

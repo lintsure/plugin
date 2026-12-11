@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { excepted, globMatch, fileRules, activity } from "../plugins/lintsure/hooks/lib.mjs";
+import { excepted, globMatch, fileRules, activity, placed } from "../plugins/lintsure/hooks/lib.mjs";
 
 const HOOKS = join(dirname(fileURLToPath(import.meta.url)), "..", "plugins", "lintsure", "hooks");
 const RULES = join(HOOKS, "..", "skills", "lintsure-rules", "rules.mjs");
@@ -721,12 +721,13 @@ test("activity log: with no key, a catch has an id, project and agent, and going
   done();
 });
 
-test("a catch in a file outside the project is logged without its path", () => {
+test("a catch in a file outside the project goes to the workspace without its path; the local log keeps it", () => {
+  const out = [{ kind: "made_up", file: "../../elsewhere/name.cjs", line: 9 }, { kind: "made_up", file: "C:/Users/someone/tmp/x.cjs", line: 2 }, { kind: "made_up", file: "src/a.ts", line: 4 }];
+  assert.deepEqual(out.map(placed).map((e) => [e.file, e.line]), [[undefined, undefined], [undefined, undefined], ["src/a.ts", 4]]);
   const root = mkdtempSync(join(tmpdir(), "ls-out-"));
   process.env.LINTSURE_ACTIVITY = ""; // this file turns the log off for in-process calls; this test is about the log
-  try { activity(root, { events: [{ kind: "made_up", file: "../../elsewhere/secret-name.cjs", line: 9 }, { kind: "made_up", file: "C:/Users/someone/tmp/x.cjs", line: 2 }, { kind: "made_up", file: "src/a.ts", line: 4 }] }); } finally { process.env.LINTSURE_ACTIVITY = "off"; }
-  const text = readFileSync(join(root, ".lintsure", "activity.jsonl"), "utf8"), rows = text.trim().split("\n").map((l) => JSON.parse(l));
-  assert.deepEqual(rows.map((r) => [r.file, r.line]), [[undefined, undefined], [undefined, undefined], ["src/a.ts", 4]]);
-  assert.ok(!/secret-name|someone/.test(text));
+  try { activity(root, { events: out }); } finally { process.env.LINTSURE_ACTIVITY = "off"; }
+  const rows = readFileSync(join(root, ".lintsure", "activity.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(rows.map((x) => x.file), out.map((e) => e.file));
   rmSync(root, { recursive: true, force: true });
 });
