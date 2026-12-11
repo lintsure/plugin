@@ -64,7 +64,7 @@ codex plugin marketplace add lintsure/plugin
 
 In Grok Build the guards still block a risky command or edit (an "ask" becomes a refusal that tells the agent to ask you), and the Loop and Drift Guard notes reach the agent. Grok Build doesn't show the agent what a hook prints at session start or on each prompt, so Memory's rules and dashboard messages don't reach it there. Run `rules.mjs sync` from the rules skill to write your rules to `AGENTS.md`, which Grok Build reads at the start of each session, in the terminal and in its app. In the terminal it also reads `.grok/rules/lintsure.md`.
 
-The guards for Grok Build, Codex and Gemini CLI are new. Tell us if one misbehaves.
+If a guard misbehaves in any of these agents, [open an issue](https://github.com/lintsure/plugin/issues).
 
 **Local (no account):** that's it. Without `LINTSURE_API_KEY`, nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Drift Guard's package check looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
 
