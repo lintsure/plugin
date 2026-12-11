@@ -175,6 +175,11 @@ export async function wsRules(p, fresh) {
 
 // A file that says "lintsure:private" in its first lines is never named in the activity log or repeated by Memory.
 const PRIVATE = /lintsure:private/;
+// A file outside the project (a temp folder, another drive): its path says nothing about the project and can name the
+// user's home folder, so the catch is kept and the path is not written to the log or sent.
+const outside = (rel) => typeof rel === "string" && (rel.startsWith("..") || isAbsolute(rel));
+const placed = (e) => (outside(e.file) ? { ...e, file: undefined, line: undefined } : e);
+
 export function isPrivate(root, rel) {
   if (!rel) return false;
   try { return PRIVATE.test(readFileSync(join(root, rel), "utf8").slice(0, 2000)); } catch { return false; }
@@ -192,8 +197,9 @@ export function activity(root, body) {
   if (body.passes) body.passesId ||= randomUUID();
   if ((process.env.LINTSURE_ACTIVITY || "").toLowerCase() === "off") return 0;
   const at = new Date().toISOString(), rows = [], who = { agent: agentName(), session: SESSION };
-  for (const e of body.events || []) {
-    if (isPrivate(root, e.file)) continue;
+  for (const full of body.events || []) {
+    if (isPrivate(root, full.file)) continue;
+    const e = placed(full);
     rows.push({ at, id: e.id, type: "catch", kind: e.kind, rule: e.ruleId, ruleKey: ruleKey(e.rule), project: e.project, file: e.file, line: e.line, outcome: e.outcome || "caught", ...who });
   }
   for (const id of body.corrected || []) rows.push({ at, id: randomUUID(), type: "correction", catch: id, project: body.project, ...who });
@@ -218,7 +224,7 @@ export async function report(body) {
   // private is not named there either. Each event and pass count keeps its id, so the workspace stores it once
   // even when the user later sends the local log with `lintsure send`.
   const { root: _root, corrected: _corrected, ...rest } = body;
-  const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : e));
+  const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : placed(e)));
   try {
     const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION }), signal: AbortSignal.timeout(3000) });
     return r.ok ? (await r.json()).ids || [] : [];
