@@ -1,4 +1,5 @@
 // Skill installer: installs into a fake home, the copied helpers still run, uninstall leaves other skills alone.
+import "./offline.mjs"; // first: see that file
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

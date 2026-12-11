@@ -1,4 +1,5 @@
 // Each agent reads its own manifest (Grok Build reads the Claude Code one). They must all name the same plugin and version, and point at files that exist.
+import "./offline.mjs"; // first: see that file
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";

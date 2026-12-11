@@ -1,4 +1,5 @@
 // Replay benchmark helpers and the recorder's cleaning: repo-relative paths, no session, keys masked.
+import "./offline.mjs"; // first: see that file
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeForReplay } from "../plugins/lintsure/hooks/lib.mjs";

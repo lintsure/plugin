@@ -1,4 +1,5 @@
 // The rules skill offers rules a project already wrote down in CLAUDE.md, AGENTS.md or REVIEW.md, so every agent follows them.
+import "./offline.mjs"; // first: see that file
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -1,4 +1,5 @@
 // Grok Build: its events become the Claude Code shape the guards read, and their answers become Grok's.
+import "./offline.mjs"; // first: see that file
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fromGrok, toGrok } from "../plugins/lintsure/hooks/grok.mjs";

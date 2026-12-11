@@ -1,5 +1,6 @@
 // One agent opened over several projects: each file is held to the rules of the project it is in, the nearest folder
 // above it with a .lintsure folder. Never a folder above the one the agent was opened in.
+import "./offline.mjs"; // first: see that file
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

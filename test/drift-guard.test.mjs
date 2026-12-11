@@ -1,5 +1,6 @@
 // Drift Guard tests. Run from the plugin folder: node --test test/
 // Offline: no LINTSURE_API_KEY, so nothing is sent and rules come from .lintsure/rules.yml in each fixture.
+import "./offline.mjs"; // first: see that file
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSync } from "node:fs";
@@ -730,4 +731,9 @@ test("a catch in a file outside the project goes to the workspace without its pa
   const rows = readFileSync(join(root, ".lintsure", "activity.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(rows.map((x) => x.file), out.map((e) => e.file));
   rmSync(root, { recursive: true, force: true });
+});
+
+test("the tests run offline even with a key in the shell", async () => {
+  const { KEY, API } = await import("../plugins/lintsure/hooks/lib.mjs");
+  assert.deepEqual([KEY, API], ["", "http://127.0.0.1:9"]);
 });
