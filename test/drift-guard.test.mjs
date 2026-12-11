@@ -759,7 +759,7 @@ test("an edit made by a shell command is checked like any other edit, once, and 
   const g = (...a) => execFileSync("git", a, { cwd: f.root, stdio: "ignore" });
   g("init", "-q"); writeFileSync(join(f.root, "src", "a.ts"), "export const a = 1;\n"); writeFileSync(join(f.root, "src", "b.ts"), "export const b = 1;\n");
   g("add", "-A"); g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "start");
-  const run = (phase, command, sid) => { const out = execFileSync(process.execPath, [join(HOOKS, "drift-guard.mjs")], { input: JSON.stringify({ hook_event_name: phase, tool_name: "Bash", tool_input: { command }, cwd: f.root, session_id: sid }), env, encoding: "utf8" }); return out ? JSON.parse(out) : null; };
+  const run = (phase, command, sid, root = f.root) => { const out = execFileSync(process.execPath, [join(HOOKS, "drift-guard.mjs")], { input: JSON.stringify({ hook_event_name: phase, tool_name: "Bash", tool_input: { command }, cwd: root, session_id: sid }), env, encoding: "utf8" }); return out ? JSON.parse(out) : null; };
   const cmd = "node scripts/patch.mjs", SID1 = `shell-a-${Date.now()}`, SID2 = `shell-b-${Date.now()}`; // the guard remembers what it told a session
   assert.equal(run("PreToolUse", cmd, SID1), null, "nothing is asked or refused before the command");
   writeFileSync(join(f.root, "src", "a.ts"), "export const a = 1;\nconsole.log(a);\n"); // what the command did
@@ -774,7 +774,8 @@ test("an edit made by a shell command is checked like any other edit, once, and 
   assert.equal(run("PostToolUse", "node scripts/other.mjs", SID1), null);
   // A command that only reads leaves no mark, so nothing is looked up after it; a folder without git is skipped.
   assert.equal(run("PreToolUse", "git status", SID1), null); assert.equal(run("PostToolUse", "git status", SID1), null);
-  const plain = fixture('rules:\n  - avoid: "console\\\\.log"\n');
-  run("PreToolUse", cmd, SID2); writeFileSync(join(plain.root, "src", "a.ts"), "console.log(1);\n");
-  assert.equal(run("PostToolUse", cmd, SID2), null);
+  const plain = { root: mkdtempSync(join(tmpdir(), "ls-nogit-")) };
+  mkdirSync(join(plain.root, ".lintsure")); mkdirSync(join(plain.root, "src")); writeFileSync(join(plain.root, ".lintsure", "rules.yml"), 'rules:\n  - avoid: "console\\\\.log"\n');
+  run("PreToolUse", cmd, SID2, plain.root); writeFileSync(join(plain.root, "src", "a.ts"), "console.log(1);\n");
+  assert.equal(run("PostToolUse", cmd, SID2, plain.root), null);
 });
