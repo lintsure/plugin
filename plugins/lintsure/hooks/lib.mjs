@@ -216,7 +216,7 @@ export async function report(body) {
   if (!KEY) return [];
   // What only the local log needs stays off the wire (the folder path, corrected ids, rule words), and a file marked
   // private is not named there either. Each event and pass count keeps its id, so the workspace stores it once
-  // even when the local log is sent later.
+  // even when the user later sends the local log with `lintsure send`.
   const { root: _root, corrected: _corrected, ...rest } = body;
   const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : e));
   try {

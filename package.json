@@ -2,5 +2,5 @@
   "name": "lintsure-plugin",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test/drift-guard.test.mjs test/install-skills.test.mjs test/replay.test.mjs test/manifests.test.mjs test/rules-suggest.test.mjs test/nearest-project.test.mjs test/grok.test.mjs test/connect.test.mjs && node scripts/replay.mjs" }
+  "scripts": { "test": "node --test test/drift-guard.test.mjs test/install-skills.test.mjs test/replay.test.mjs test/manifests.test.mjs test/rules-suggest.test.mjs test/nearest-project.test.mjs test/grok.test.mjs && node scripts/replay.mjs" }
 }

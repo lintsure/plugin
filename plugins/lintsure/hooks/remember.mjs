@@ -5,7 +5,6 @@
 import { createHash } from "node:crypto";
 import { quiet, say, input, off, rules, state, report, projectsUnder, API, KEY } from "./lib.mjs";
 import { profile, summary } from "./profile.mjs";
-import { connectInBackground } from "./connect.mjs";
 import { projectMap } from "./code.mjs";
 
 /** Learn from corrections: when the user's message reads like a correction ("no, use green", "don't touch that",
@@ -42,8 +41,6 @@ async function main() {
   const inp = input(), prompt = inp.hook_event_name === "UserPromptSubmit";
   // shortcut: a word match on the user's own prompt, not a judgement of intent. Good enough to label a catch.
   const said = String(inp.prompt || "");
-  // With a workspace key, a new session tells the workspace about this project and sends the local log it has not seen.
-  if (!prompt && inp.source !== "compact") connectInBackground(inp.cwd || process.cwd());
   let learn = "";
   {
     const st = state(inp.session_id);
