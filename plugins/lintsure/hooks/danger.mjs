@@ -4,7 +4,7 @@
 // Tells running a command apart from text that mentions it: `grep "rm -rf"` and `echo "DROP TABLE"` are fine.
 // Runs in every Drift Guard mode. With a workspace, the Guards page can turn it off or switch it to "Tells agent"
 // (the command is refused and the agent uses the safer way). Off with LINTSURE_DANGER=off.
-import { failed, quiet, say, input, rules, report, guardSetting, holdAnswer } from "./lib.mjs";
+import { API, failed, quiet, say, input, rules, report, guardSetting, holdAnswer } from "./lib.mjs";
 
 /** Split a command line into simple commands, keeping quoted text intact. */
 export function segments(cmd) {
@@ -48,10 +48,22 @@ const SAFE_RM = /^(?:\.?\/)?(?:node_modules|dist|build|out|\.next|\.astro|\.turb
 const SQL_TOOL = /^(?:psql|mysql|sqlite3|mariadb|duckdb|cockroach|(?:npx\s+)?wrangler\s+d1\s+execute|supabase\s+db|prisma\s+db\s+execute)\b/;
 
 /** Each finding: what it would do, and a safer way. Empty when the command is fine. */
-export function danger(cmd) {
+// The Lintsure key going to the Lintsure address it belongs to, and nowhere else, is how the workspace is called.
+// Any other secret in the command, or any other address (lintsure.com.evil.com, lintsure.com@evil.com), still counts.
+function ownKey(seg, api) {
+  const vars = seg.match(new RegExp(SECRET_VAR.source, "gi")) || [], urls = seg.match(/https?:\/\/[^\s'"<>|;&]+/gi) || [];
+  if (!vars.length || !urls.length || vars.some((v) => v.replace(/^\$(?:env:)?\{?|\}$/gi, "") !== "LINTSURE_API_KEY")) return false;
+  try { const home = new URL(api).origin; return urls.every((u) => new URL(u).origin === home); } catch { return false; }
+}
+
+export function danger(cmd, api = API) {
   const found = [], add = (id, why, safer) => found.push({ id, why, safer });
   // Download piped straight into a shell: checked on the whole line, since segments() splits at the pipe.
-  if (/\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^;&\n]*\|\s*(?:sudo\s+)?(?:(?:ba|z|da|k)?sh|iex|Invoke-Expression|python3?|node)\b/i.test(unquote(String(cmd || ""))))
+  const pm = unquote(String(cmd || "")).match(/\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^;&\n]*\|\s*(?:sudo\s+)?(?:((?:ba|z|da|k)?sh|iex|Invoke-Expression)\b|(?:python3?|node)\b([^|;&\n]*))/i);
+  // python or node given a program of its own (a file, or inline code) runs that program and only reads the download.
+  // Bare, or with "-", it runs the download itself. Inline code that can run what it reads still counts.
+  const reads = pm && !pm[1] && /\S/.test(pm[2]) && !/(?:^|\s)-(?:\s|$)/.test(pm[2]) && !/\b(?:eval|exec|execSync|execFile|Function|compile|runInNewContext|runInThisContext|spawn|system|popen|subprocess|child_process|__import__)\b/.test(String(cmd));
+  if (pm && !reads)
     add("pipe-run", "Downloads a script and runs it straight away, without anyone seeing what it does.", "Download it to a file, read it, then run it.");
   const queue = segments(String(cmd || "")).map((s) => [s, 0]);
   for (let qi = 0; qi < queue.length; qi++) {
@@ -91,7 +103,7 @@ export function danger(cmd) {
       add("secrets-out", "Shows or copies a file that holds secrets, so its keys end up in the conversation or somewhere new.", "Check only the key names (for example cut -d= -f1 .env), or ask the user for the one value you need.");
     if (/^(?:echo|printf|Write-Output|Write-Host|print|printenv)$/i.test(word) && (SECRET_VAR.test(seg) || (word === "printenv" && /\s[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD|CREDENTIALS?)\w*\b/i.test(seg))))
       add("secrets-out", "Prints a secret value into the conversation.", "Check that it's set without printing it, for example [ -n \"$NAME\" ] && echo set.");
-    if (/^(?:curl|wget|http|https|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|nc|ncat)$/i.test(word) && (/(?:@|--upload-file\s+|-T\s+|-InFile\s+)\S*(?:\.env\b(?!\.(?:example|sample|template))|id_rsa|\.pem\b|credentials\b|\.netrc\b)/i.test(seg) || SECRET_VAR.test(seg) && /\s(?:-d|--data\S*|-F|--form|-Body)\b/i.test(seg)))
+    if (/^(?:curl|wget|http|https|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|nc|ncat)$/i.test(word) && (/(?:@|--upload-file\s+|-T\s+|-InFile\s+)\S*(?:\.env\b(?!\.(?:example|sample|template))|id_rsa|\.pem\b|credentials\b|\.netrc\b)/i.test(seg) || SECRET_VAR.test(seg) && /\s(?:-d|--data\S*|-F|--form|-Body)\b/i.test(seg)) && !ownKey(seg, api))
       add("secrets-out", "Sends secrets from this machine to a web address.", "Don't send keys anywhere; if a service needs one, ask the user to set it there.");
     if (/(?:^|\s)>\s*\.env(?:\.\w+)?(?:\s|$)/.test(bare) || (word === "rm" && /(?:^|\s)\.env\b/.test(bare))) add("env", "Wipes the .env file with its secrets.", "Back it up, or edit only the line you need.");
     // Attacker-style commands: no app needs these to build or test, so the user decides.

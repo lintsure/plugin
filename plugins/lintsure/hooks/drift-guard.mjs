@@ -14,6 +14,7 @@ import { failed, quiet, say, input, off, state, rules, report, activity, globMat
 // Which guard on the Guards page a catch kind belongs to (the same map the workspace uses); anything else is Drift Guard.
 const GUARD_OF = { made_up: "code", duplicate: "code", band_aid: "code", test: "code", package: "threat", threat: "threat" };
 import { profileChecks, profile } from "./profile.mjs";
+import { mayWrite, changedBy, driftOn } from "./shell-edits.mjs";
 import { resolveFile, missingExports, duplicateFunctions, bandAids, testGuard, packageGuard, scopeGuard, secretGuard, privacyGuard } from "./code.mjs";
 
 const JS = /\.(m?[jt]sx?|cjs|vue|svelte|astro)$/i;
@@ -164,6 +165,21 @@ function decision(found) {
 async function main() {
   if (off()) quiet();
   const inp = input(), phase = inp.hook_event_name === "PreToolUse" ? "pre" : "post";
+  // A shell command can edit files too. Before it runs, note the time; after, check what it changed (shell-edits.mjs).
+  if (["Bash", "PowerShell"].includes(inp.tool_name)) {
+    const st = state(inp.session_id), cmd = inp.tool_input?.command;
+    if (phase === "pre") { if (mayWrite(cmd)) { st.s.shellAt = Date.now(); st.save(); } quiet(); }
+    const since = st.s.shellAt; if (!since) quiet();
+    delete st.s.shellAt;
+    const { files, more } = changedBy(inp.cwd || process.cwd(), cmd, since), seen = (st.s.shellSeen ||= {});
+    const fresh = files.filter((f) => seen[f.abs] !== f.hash);
+    for (const f of fresh) seen[f.abs] = f.hash;
+    for (const k of Object.keys(seen).slice(0, -200)) delete seen[k];
+    st.save();
+    const notes = fresh.map((f) => driftOn(inp, f)).filter((t) => /^Lintsure Drift Guard/.test(t));
+    if (!notes.length) quiet();
+    say({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: `Lintsure checked the files this command changed.\n${notes.join("\n")}${more ? `\n(${more} more changed file${more > 1 ? "s were" : " was"} not checked.)` : ""}` } });
+  }
   if (!["Edit", "Write", "MultiEdit"].includes(inp.tool_name)) quiet();
   // The file decides the project: its rules come from the nearest .lintsure folder, so two projects opened under one
   // folder each keep their own. Paths in every message are then relative to that project.

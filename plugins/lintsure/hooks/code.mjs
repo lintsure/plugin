@@ -1,6 +1,6 @@
 // Lintsure code checks: calls to things that don't exist, and copies of things that do.
 // Built to stay quiet when unsure: a false note in Guide mode makes the agent change working code.
-import { readFileSync, statSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, statSync, readdirSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { isPrivate } from "./lib.mjs";
 import { join, dirname, resolve, relative } from "node:path";
 import { tmpdir } from "node:os";
@@ -65,7 +65,7 @@ function exportIndex(root) {
   const go = (d, depth) => {
     if (files.length > 3000 || depth > 8) return;
     let ents = []; try { ents = readdirSync(d, { withFileTypes: true }); } catch { return; }
-    for (const e of ents) { const p = join(d, e.name); if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith(".")) go(p, depth + 1); } else if (SRC.test(e.name) && !/\.(test|spec)\.|\.d\.ts$/.test(e.name)) files.push(p); }
+    for (const e of ents) { const p = join(d, e.name); if (e.isDirectory()) { if (!SKIP.has(e.name) && !e.name.startsWith(".") && !existsSync(join(p, ".lintsure"))) go(p, depth + 1); } /* a folder with its own .lintsure is another project */ else if (SRC.test(e.name) && !/\.(test|spec)\.|\.d\.ts$/.test(e.name)) files.push(p); }
   };
   go(root, 0);
   const stamp = createHash("sha256").update(files.map((f) => { try { return `${f}:${statSync(f).mtimeMs}`; } catch { return f; } }).join("|")).digest("hex").slice(0, 16);

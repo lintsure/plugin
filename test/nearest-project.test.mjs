@@ -77,3 +77,29 @@ test("opened inside one project, it behaves as before", () => {
   assert.match(edit(app, join(app, "src/pay.ts"), 'console.log("paid")\n'), /Billing: use the shared logger/);
   f.done();
 });
+
+test("memory never describes one project with another's colours, components or functions", async () => {
+  const { profile, summary } = await import("../plugins/lintsure/hooks/profile.mjs"), { projectMap } = await import("../plugins/lintsure/hooks/code.mjs");
+  const top = mkdtempSync(join(tmpdir(), "ls-mix-"));
+  const w = (p, s) => { mkdirSync(dirname(join(top, p)), { recursive: true }); writeFileSync(join(top, p), s); };
+  w("shop/.lintsure/rules.yml", "rules: []\n");
+  w("shop/src/styles.css", ":root { --shopred: #d9384a; }\n");
+  w("shop/src/components/CartButton.tsx", "export function CartButton() { return null; }\n");
+  w("shop/src/lib/money.ts", "export function formatShopPrice(n) { return n; }\n");
+  w("blog/.lintsure/rules.yml", "rules: []\n");
+  w("blog/src/components/PostCard.tsx", "export function PostCard() { return null; }\n");
+  w("shop/docs-site/.lintsure/rules.yml", "rules: []\n");
+  w("shop/docs-site/src/styles.css", ":root { --docsgreen: #16794f; }\n");
+  w("shop/docs-site/src/components/DocsSidebar.tsx", "export function DocsSidebar() { return null; }\n");
+  w("shop/docs-site/src/lib/toc.ts", "export function buildDocsToc(n) { return n; }\n");
+  // A project that holds another project: only its own things are described.
+  const own = [...summary(profile(join(top, "shop"))), ...projectMap(join(top, "shop"))].join("\n");
+  assert.match(own, /CartButton/); assert.match(own, /formatShopPrice/);
+  assert.ok(!/DocsSidebar|docsgreen|16794f|buildDocsToc/.test(own), own);
+  // Opened above the projects, in a folder that is not one: Memory names the projects and describes none of them.
+  const out = execFileSync(process.execPath, [join(HOOKS, "remember.mjs")], { input: JSON.stringify({ hook_event_name: "SessionStart", source: "startup", cwd: top, session_id: `mix-${n++}` }), env: { ...env, LINTSURE_URL: "http://127.0.0.1:9", LINTSURE_ACTIVITY: "off" }, encoding: "utf8" });
+  const said = out ? JSON.parse(out).hookSpecificOutput.additionalContext : "";
+  assert.match(said, /holds 2 projects/);
+  assert.ok(!/CartButton|DocsSidebar|PostCard|shopred|formatShopPrice|What this project already has/.test(said), said);
+  rmSync(top, { recursive: true, force: true });
+});

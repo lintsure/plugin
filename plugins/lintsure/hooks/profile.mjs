@@ -2,7 +2,7 @@
 // - Brand: colours defined as CSS custom properties or in a Tailwind config, and font families.
 // - Building blocks: components by name. Content: where quotes and copy live (paths only). Pages, and the stack.
 // Cached in the temp folder and rebuilt when the key files change, so checks after each edit stay fast.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename, extname, relative } from "node:path";
 import { createHash } from "node:crypto";
@@ -24,7 +24,8 @@ function walk(root, max = 4000) {
     for (const e of ents) {
       if (e.name.startsWith(".") && e.name !== ".lintsure") { if (e.isDirectory()) continue; }
       const p = join(d, e.name);
-      if (e.isDirectory()) { if (!SKIP.has(e.name)) go(p, depth + 1); } else files.push(p);
+      // A folder with its own .lintsure is another project: its colours and components are not this one's.
+      if (e.isDirectory()) { if (!SKIP.has(e.name) && !(e.name !== ".lintsure" && existsSync(join(p, ".lintsure")))) go(p, depth + 1); } else files.push(p);
     }
   };
   go(root, 0);

@@ -64,11 +64,14 @@ async function main() {
   // Opened over several projects: say so once, so the agent knows each file is held to its own project's rules.
   let inside = []; try { inside = projectsUnder(inp.cwd || process.cwd()); } catch { /* fine */ }
   if (inside.length) out.push(`This folder holds ${inside.length} project${inside.length > 1 ? "s" : ""} with rules of their own: ${inside.join(", ")}. Lintsure checks each file against the rules of the project it is in.`);
+  // Opened above the projects, in a folder that is not one itself: there is no "this project" to describe. Anything
+  // gathered here would mix whatever else lies in the folder and name it as the project being worked on.
+  const above = inside.length > 0 && !(await import("node:fs")).existsSync((await import("node:path")).join(inp.cwd || process.cwd(), ".lintsure"));
   // The project's own profile first (local only): what it already has, so the agent builds with it, not around it.
-  let prof = []; try { prof = summary(profile(inp.cwd || process.cwd())); } catch { /* fine */ }
+  let prof = []; try { if (!above) prof = summary(profile(inp.cwd || process.cwd())); } catch { /* fine */ }
   if (prof.length) out.push("What this project already has:", ...prof);
   // Where the project's functions live, so the agent uses them instead of searching or writing new ones.
-  let map = []; try { map = projectMap(inp.cwd || process.cwd()); } catch { /* fine */ }
+  let map = []; try { if (!above) map = projectMap(inp.cwd || process.cwd()); } catch { /* fine */ }
   if (map.length) out.push("Where the project's functions are (use these; no need to search for them):", ...map);
   const at = (x) => (x.file ? ` (${x.file}${x.line ? `:${x.line}` : ""})` : "");
   // Rules scoped to some files (a note or avoid rule with "when:") are shown when the agent edits one of those files,
