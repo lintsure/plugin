@@ -121,7 +121,9 @@ async function scanRoot(cwd, input, deeper) {
       await fetch(`${API}/api/v1/runs`, { method: "POST", headers: H, redirect: "error", signal: AbortSignal.timeout(6000), body: JSON.stringify({
         project: name, source: "agent", commit: /^[0-9a-f]{7,64}$/i.test(commit) ? commit : undefined, branch, version: ENGINE.split("@")[1], checks,
         filesChecked: report.filesChecked, held: report.held,
-        findings: all.map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, status: f.status, file: f.file, line: f.line, fix: f.fix, controls: f.controls })),
+        findings: all.map((f) => ({ ruleId: f.ruleId, title: f.title, severity: f.severity, status: f.status, file: f.file, line: f.line, fix: f.fix, controls: f.controls,
+          fingerprint: f.fingerprint, change: f.change, reach: f.reach?.status, category: f.category, confirmed: f.confirmed ? true : undefined })),
+        policy: report.policy?.fingerprint, met: (report.met || []).length,
         scope: { notCovered: report.notCovered, rulesOff: report.rulesOff, skipped: [] },
       }) });
     } catch { /* reporting is best effort */ }
