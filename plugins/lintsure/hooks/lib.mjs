@@ -144,7 +144,7 @@ export async function rules(root, fresh = false) {
     paused: !!ws?.paused, hold: !!ws?.hold, guards: ws?.guards || {}, reverts: ws?.reverts || [] };
 }
 
-/** Workspace switches for one guard (danger, threat, drift, code, end). With no workspace everything stays on.
+/** Workspace switches for one guard (danger, threat, drift, code, end, loop). With no workspace everything stays on.
  *  off: supervision for this agent is paused, or the guard is turned off. mode: 0 asks the user, 1 tells the agent. */
 export function guardSetting(data, guard) {
   const g = data?.guards?.[guard] || {};

@@ -2,9 +2,9 @@
 // Lintsure Loop Guard (PostToolUse). An agent that keeps making the same call with nothing changing in between is stuck:
 // the same failing command, the same file read again and again. After the 5th identical call since the last edit it tells
 // the agent, once, to stop and change approach. Edits reset the count, so rerunning tests after a fix is fine.
-// It only counts; it never blocks. Off with LINTSURE_LOOP=off. Limit: LINTSURE_LOOP_SAME (default 5).
+// It only counts; it never blocks. Off with LINTSURE_LOOP=off, or for a workspace on the Guards page. Limit: LINTSURE_LOOP_SAME (default 5).
 import { createHash } from "node:crypto";
-import { quiet, say, input, state, report, rules } from "./lib.mjs";
+import { quiet, say, input, state, report, rules, guardSetting } from "./lib.mjs";
 
 const EDITS = /^(Edit|Write|MultiEdit|NotebookEdit)$/;
 // Bookkeeping tools that are fine to repeat.
@@ -34,7 +34,9 @@ async function main() {
   const msg = loopCheck(s, inp.tool_name, inp.tool_input || {}, limit);
   save();
   if (!msg) quiet();
-  let project = ""; try { project = (await rules(inp.cwd || process.cwd())).project.name; } catch { /* fine */ }
+  let project = "", data = null; try { data = await rules(inp.cwd || process.cwd()); project = data.project.name; } catch { /* fine */ }
+  // Turned off for the workspace on the Guards page: say nothing and send nothing.
+  if (guardSetting(data, "loop").off) quiet();
   // Only that a loop happened goes to the workspace (with a key), never the command or file.
   await report({ events: [{ kind: "loop", project, detail: "Same call repeated with no change in between", outcome: "caught" }] });
   say({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: msg } });
