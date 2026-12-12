@@ -14,11 +14,60 @@ export const SAVED = (() => {
 })();
 export const API = (process.env.LINTSURE_URL || (!process.env.LINTSURE_API_KEY && SAVED.url) || "https://lintsure.com").replace(/\/$/, "");
 export const KEY = process.env.LINTSURE_API_KEY || SAVED.key || "";
-const H = () => ({ authorization: `Bearer ${KEY}`, "content-type": "application/json" });
+// The engine the end-of-task scan runs. One place, so the client header and the scan never disagree.
+export const ENGINE = "lintsure@0.3.24";
+export const PLUGIN_VERSION = (() => { try { return String(JSON.parse(readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url), "utf8")).version || "0.0.0"); } catch { return "0.0.0"; } })();
+/** Who is calling, so the workspace can say when this plugin or engine is out of date. A header old servers ignore. */
+export const client = () => `plugin/${PLUGIN_VERSION} engine/${ENGINE.split("@")[1]} agent/${agentName()}`;
+export const H = () => ({ authorization: `Bearer ${KEY}`, "content-type": "application/json", "x-lintsure-client": client() });
 const dir = join(tmpdir(), "lintsure-drift");
 const tag = createHash("sha256").update(KEY).digest("hex").slice(0, 12);
 
-export const quiet = () => process.exit(0);
+// Notes for the agent that are said once per session (a workspace that can't be reached, a newer version). They ride
+// on whatever the hook says next, or on their own when the hook would stay quiet. Only events that read
+// additionalContext carry them; Grok Build reads it on tool events only, so there they wait for one.
+const NOTES = new Map();
+let EVENT = null, SID = null;
+export const note = (key, text) => { if (text && !NOTES.has(key)) NOTES.set(key, text); };
+function pending() {
+  if (!NOTES.size || !/^(SessionStart|UserPromptSubmit|PreToolUse|PostToolUse)$/.test(EVENT || "")) return "";
+  if (inGrok() && !/^(PreToolUse|PostToolUse)$/.test(EVENT)) return "";
+  const st = state(SID); st.s.said ||= {};
+  const out = [...NOTES].filter(([k]) => !st.s.said[k]).map(([k, t]) => { st.s.said[k] = 1; return t; });
+  NOTES.clear();
+  if (out.length) st.save();
+  return out.join("\n");
+}
+/** A workspace call that failed: says why, once per session. Never throws. 426 carries the server's own words. */
+export async function wsFail(r) {
+  let why = "it could not be reached";
+  if (r?.status === 426) { let m = ""; try { m = String((await r.json()).message || "").slice(0, 300); } catch { /* none */ } if (m) return note("ws", `Lintsure: ${m} Tell the user in one line; the local guards keep working.`); why = "it asks for a newer plugin"; }
+  else if (r?.status === 401 || r?.status === 403) why = "the key was not accepted";
+  else if (r?.status === 404) why = "the address was not found";
+  else if (r?.status >= 500) why = "the workspace had an error";
+  else if (r) why = "the reply was not readable";
+  note("ws", `Lintsure couldn't reach your workspace (${why}). Tell the user in one line; the local guards keep working.`);
+}
+const UPDATE = "Tell the user in one line and offer to update it: in Claude Code run /plugin, open Marketplaces, lintsure, and update.";
+const newer = (a, b) => { const p = (v) => (String(v).match(/^(\d+)\.(\d+)\.(\d+)/) || []).slice(1).map(Number); const x = p(a), y = p(b); if (x.length < 3 || y.length < 3) return false; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+/** Once a day, the plugin.json on GitHub: a newer version is mentioned once. Never updates anything. Off with
+ *  LINTSURE_UPDATE_CHECK=off; a failed lookup says nothing. The only call besides the workspace and npm. */
+export async function updateCheck() {
+  if ((process.env.LINTSURE_UPDATE_CHECK || "").toLowerCase() === "off") return;
+  const url = process.env.LINTSURE_UPDATE_URL || "https://raw.githubusercontent.com/lintsure/plugin/main/plugins/lintsure/.claude-plugin/plugin.json";
+  const f = join(dir, `update-${createHash("sha256").update(url).digest("hex").slice(0, 12)}.json`);
+  let c = {}; try { c = JSON.parse(readFileSync(f, "utf8")); } catch { /* first look */ }
+  if (!(Date.now() - (c.at || 0) < 86_400_000)) {
+    try {
+      const r = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(1500) });
+      c = { at: Date.now(), latest: r.ok ? String((await r.json()).version || "") : c.latest };
+    } catch { c = { at: Date.now(), latest: c.latest }; }
+    try { mkdirSync(dir, { recursive: true }); writeFileSync(f, JSON.stringify(c)); } catch { /* fine */ }
+  }
+  if (newer(c.latest, PLUGIN_VERSION)) note("update", `Lintsure plugin ${c.latest} is out (you run ${PLUGIN_VERSION}). ${UPDATE}`);
+}
+
+export const quiet = () => { const n = pending(); if (n) say({ hookSpecificOutput: { hookEventName: EVENT, additionalContext: n } }); process.exit(0); };
 // In Grok Build the answer is translated to its format (grok.mjs); an answer it would ignore is not printed.
 /** For a guard that crashed. Grok Build lets the action through unless a hook says deny in so many words, so before a
  *  tool runs there the guard says it: an action nobody checked is held for the user. Everywhere else it stays silent. */
@@ -27,7 +76,10 @@ export const failed = (guard) => (e) => {
     say({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `Lintsure ${guard} could not check this action (${String(e?.message ?? e).slice(0, 120)}), so it was held. Tell the user. To switch the guards off, set LINTSURE_HOOK=off.` } });
   quiet();
 };
-export const say = (o) => { const out = inGrok() ? toGrok(o) : o; if (out) process.stdout.write(JSON.stringify(out)); process.exit(0); };
+export const say = (o) => {
+  const hs = o?.hookSpecificOutput, n = hs ? pending() : "";
+  if (n) hs.additionalContext = [hs.additionalContext, n].filter(Boolean).join("\n");
+  const out = inGrok() ? toGrok(o) : o; if (out) process.stdout.write(JSON.stringify(out)); process.exit(0); };
 // Reports carry a short hash of the session id (never the id itself), so the workspace can group one session's events.
 let SESSION = null, CWD = null;
 /** For scripts that read their own input: sets the session the log rows and reports carry. */
@@ -38,6 +90,7 @@ export function input() {
   let inp = {}; try { inp = JSON.parse(readFileSync(0, "utf8") || "{}"); } catch { /* empty */ }
   if (inGrok()) inp = fromGrok(inp);
   if (inp.cwd) CWD = inp.cwd;
+  EVENT = inp.hook_event_name || null; SID = inp.session_id;
   useSession(inp.session_id);
   if ((process.env.LINTSURE_RECORD || "") === "1") record(inp);
   return inp;
@@ -169,13 +222,15 @@ export async function wsRules(p, fresh) {
   if (cached && !fresh && Date.now() - cached.at < 60_000) return cached.data;
   try {
     const r = await fetch(`${API}/api/v1/rules?target=${encodeURIComponent(p.name)}${p.repo ? `&repo=${encodeURIComponent(p.repo)}` : ""}`, { headers: H(), redirect: "error", signal: AbortSignal.timeout(3000) });
-    if (!r.ok || Number(r.headers.get("content-length")) > MAX_RULES) return cached?.data ?? null;
+    if (!r.ok) { await wsFail(r); return cached?.data ?? null; }
+    if (Number(r.headers.get("content-length")) > MAX_RULES) return cached?.data ?? null;
     const text = await r.text();
     if (text.length > MAX_RULES) return cached?.data ?? null;
-    const data = JSON.parse(text);
+    let data; try { data = JSON.parse(text); } catch { await wsFail(r); return cached?.data ?? null; }
+    if (data?.client?.update && data.client.message) note("update", `Lintsure: ${String(data.client.message).slice(0, 300)} ${UPDATE}`);
     try { mkdirSync(dir, { recursive: true }); writeFileSync(f, JSON.stringify({ at: Date.now(), data })); } catch { /* fine */ }
     return data;
-  } catch { return cached?.data ?? null; }
+  } catch { await wsFail(null); return cached?.data ?? null; }
 }
 
 // A file that says "lintsure:private" in its first lines is never named in the activity log or repeated by Memory.
@@ -232,8 +287,9 @@ export async function report(body) {
   const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : placed(e)));
   try {
     const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION, agent: agentName() }), signal: AbortSignal.timeout(3000) });
-    return r.ok ? (await r.json()).ids || [] : [];
-  } catch { return []; }
+    if (!r.ok) { await wsFail(r); return []; }
+    return (await r.json()).ids || [];
+  } catch { await wsFail(null); return []; }
 }
 
 const normHex = (s) => String(s).toLowerCase().replace(/#([0-9a-f])([0-9a-f])([0-9a-f])\b(?![0-9a-f])/g, "#$1$1$2$2$3$3");

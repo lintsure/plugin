@@ -3,7 +3,7 @@
 // Puts the project's rules, decisions, verified fixes and open high findings in front of the agent, so a long session
 // that lost context carries on from what the project already decided. Short on purpose. Silent on any error.
 import { createHash } from "node:crypto";
-import { quiet, say, input, off, rules, state, report, projectsUnder, API, KEY } from "./lib.mjs";
+import { quiet, say, input, off, rules, state, report, projectsUnder, updateCheck, wsFail, H, API, KEY } from "./lib.mjs";
 import { profile, summary } from "./profile.mjs";
 import { projectMap } from "./code.mjs";
 
@@ -29,9 +29,10 @@ async function messages() {
   // Grok Build ignores what this hook prints, so a message taken here would be marked read and never seen.
   if (!KEY || process.env.GROK_HOOK_EVENT) return [];
   try {
-    const r = await fetch(`${API}/api/v1/messages`, { headers: { authorization: `Bearer ${KEY}` }, redirect: "error", signal: AbortSignal.timeout(4000) });
-    return r.ok ? ((await r.json()).messages || []).filter((m) => m && m.text) : [];
-  } catch { return []; }
+    const r = await fetch(`${API}/api/v1/messages`, { headers: H(), redirect: "error", signal: AbortSignal.timeout(4000) });
+    if (!r.ok) { await wsFail(r); return []; }
+    return ((await r.json()).messages || []).filter((m) => m && m.text);
+  } catch { await wsFail(null); return []; }
 }
 
 // Also runs on every prompt (UserPromptSubmit), but only speaks when the rules changed or it has been 30 minutes,
@@ -50,6 +51,7 @@ async function main() {
     } else if (["compact", "clear"].includes(inp.source)) st.s.whispered = {}; // the agent lost the earlier whispers
     st.save();
   }
+  if (!prompt) await updateCheck();
   const d = await rules(inp.cwd || process.cwd(), !prompt), project = d.project.name;
   if (d.paused) quiet(); // supervision for this agent is paused in the workspace
   // Catches a person chose to revert in the dashboard: tell the agent once, then mark them passed on.

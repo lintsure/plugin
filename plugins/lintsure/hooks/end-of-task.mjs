@@ -8,13 +8,12 @@
 //   Everything else is stored and the user gets one short note. Clean runs are silent. Any error is silent.
 // Turn it off with LINTSURE_HOOK=off.
 import { execFileSync, execSync } from "node:child_process";
-import { activity, project, wsRules, state, report, useSession, API, KEY } from "./lib.mjs";
+import { activity, project, wsRules, state, report, useSession, API, KEY, ENGINE, H as headers } from "./lib.mjs";
 import { resolve, relative, sep } from "node:path";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 
-const ENGINE = "lintsure@0.3.24";
 const CODE = /\.(m?[jt]sx?|cjs|py|rb|go|rs|java|kt|php|cs|sql|ya?ml|toml|json|tf|sh|env\.example|vue|svelte|astro)$/i;
 
 const quiet = () => process.exit(0);
@@ -109,7 +108,7 @@ async function scanRoot(cwd, input, deeper) {
   // Workspace: decisions to respect, then the summary of this scan (metadata only).
   let decided = [];
   if (KEY) {
-    const H = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
+    const H = headers();
     try {
       const r = await fetch(`${API}/api/v1/decisions?v=1&target=${encodeURIComponent(name)}`, { headers: H, redirect: "error", signal: AbortSignal.timeout(4000) });
       if (r.ok) decided = (await r.json()).decisions || [];
