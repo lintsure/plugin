@@ -2,13 +2,18 @@
 import { inGrok, fromGrok, toGrok } from "./grok.mjs";
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync, statSync, renameSync, existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join, basename, dirname, resolve, relative, isAbsolute } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { Worker } from "node:worker_threads";
 
-export const API = (process.env.LINTSURE_URL || "https://lintsure.com").replace(/\/$/, "");
-export const KEY = process.env.LINTSURE_API_KEY || "";
+// A key that `lintsure send` saved after the workspace accepted it keeps the agent connected in every session, even
+// when LINTSURE_API_KEY is not in the agent's shell. The shell's key wins. Removed with: lintsure send --forget.
+export const SAVED = (() => {
+  try { const j = JSON.parse(readFileSync(join(process.env.LINTSURE_CONFIG_DIR || join(homedir(), ".lintsure"), "credentials.json"), "utf8")); return typeof j?.key === "string" && j.key ? j : {}; } catch { return {}; }
+})();
+export const API = (process.env.LINTSURE_URL || (!process.env.LINTSURE_API_KEY && SAVED.url) || "https://lintsure.com").replace(/\/$/, "");
+export const KEY = process.env.LINTSURE_API_KEY || SAVED.key || "";
 const H = () => ({ authorization: `Bearer ${KEY}`, "content-type": "application/json" });
 const dir = join(tmpdir(), "lintsure-drift");
 const tag = createHash("sha256").update(KEY).digest("hex").slice(0, 12);
