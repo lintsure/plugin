@@ -15,7 +15,7 @@ export const SAVED = (() => {
 export const API = (process.env.LINTSURE_URL || (!process.env.LINTSURE_API_KEY && SAVED.url) || "https://lintsure.com").replace(/\/$/, "");
 export const KEY = process.env.LINTSURE_API_KEY || SAVED.key || "";
 // The engine the end-of-task scan runs. One place, so the client header and the scan never disagree.
-export const ENGINE = "lintsure@0.3.24";
+export const ENGINE = "lintsure@0.3.25";
 export const PLUGIN_VERSION = (() => { try { return String(JSON.parse(readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url), "utf8")).version || "0.0.0"); } catch { return "0.0.0"; } })();
 /** Who is calling, so the workspace can say when this plugin or engine is out of date. A header old servers ignore. */
 export const client = () => `plugin/${PLUGIN_VERSION} engine/${ENGINE.split("@")[1]} agent/${agentName()}`;
