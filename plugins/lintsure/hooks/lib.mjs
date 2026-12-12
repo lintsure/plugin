@@ -144,7 +144,7 @@ export async function rules(root, fresh = false) {
     paused: !!ws?.paused, hold: !!ws?.hold, guards: ws?.guards || {}, reverts: ws?.reverts || [] };
 }
 
-/** Workspace switches for one guard (danger, threat, drift, code, end). With no workspace everything stays on.
+/** Workspace switches for one guard (danger, threat, drift, code, end, loop). With no workspace everything stays on.
  *  off: supervision for this agent is paused, or the guard is turned off. mode: 0 asks the user, 1 tells the agent. */
 export function guardSetting(data, guard) {
   const g = data?.guards?.[guard] || {};
@@ -226,7 +226,7 @@ export async function report(body) {
   const { root: _root, corrected: _corrected, ...rest } = body;
   const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : placed(e)));
   try {
-    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION }), signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION, agent: agentName() }), signal: AbortSignal.timeout(3000) });
     return r.ok ? (await r.json()).ids || [] : [];
   } catch { return []; }
 }

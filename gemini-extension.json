@@ -7,7 +7,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@lintsure/mcp@0.3.22"
+        "@lintsure/mcp@0.3.24"
       ]
     }
   }
