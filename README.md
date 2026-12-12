@@ -66,7 +66,7 @@ In Grok Build the guards still block a risky command or edit (an "ask" becomes a
 
 If a guard misbehaves in any of these agents, [open an issue](https://github.com/lintsure/plugin/issues).
 
-**Local (no account):** that's it. Without `LINTSURE_API_KEY`, nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Drift Guard's package check looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
+**Local (no account):** that's it. Without a key (`LINTSURE_API_KEY`, or one saved by `lintsure send`), nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Drift Guard's package check looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
 
 **Hosted workspace (in development):** set your key (create one at lintsure.com/app/keys) before starting Claude Code, and add the workspace connector:
 
@@ -75,11 +75,13 @@ export LINTSURE_API_KEY=lsk_...
 claude mcp add --transport http lintsure-workspace https://lintsure.com/mcp --header "Authorization: Bearer $LINTSURE_API_KEY"
 ```
 
+Once `lintsure send --yes` has run with that key and the workspace accepted it, the key is kept in `~/.lintsure/credentials.json` (in your home folder, never in a project). From then on the hooks stay connected in every session, even when `LINTSURE_API_KEY` is not set in the agent's shell. A key in the shell still wins. To disconnect: `lintsure send --forget`.
+
 ## Settings
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `LINTSURE_API_KEY` | none | Connects the workspace. With a key the hooks fetch your workspace rules, decisions and messages. They send each catch (rule, file, line and a one-line detail that can quote a short piece of the changed line), and each scan's open findings with the project name, repo, branch and commit. The hooks never send the local log in `.lintsure/activity.jsonl`. To give the workspace a project's earlier history, run `npx lintsure send` in the project: it shows what would go, and sends only with `--yes`. Without a key, your code stays with you and your agent. With a key, the workspace can receive these short pieces of code, so the dashboard can show where the problem is. |
+| `LINTSURE_API_KEY` | none (or the key `lintsure send` saved) | Connects the workspace. With a key the hooks fetch your workspace rules, decisions and messages. They send each catch (rule, file, line and a one-line detail that can quote a short piece of the changed line), and each scan's open findings with the project name, repo, branch and commit. The hooks never send the local log in `.lintsure/activity.jsonl`. To give the workspace a project's earlier history, run `npx lintsure send` in the project: it shows what would go, and sends only with `--yes`. Without a key, your code stays with you and your agent. With a key, the workspace can receive these short pieces of code, so the dashboard can show where the problem is. |
 | `LINTSURE_HOOK` | on | `off` turns off every guard and the end-of-task check. |
 | `LINTSURE_DRIFT`, `LINTSURE_DANGER`, `LINTSURE_THREAT`, `LINTSURE_LOOP` | on | `off` turns off that one guard. `LINTSURE_DRIFT=off` also turns off Memory. |
 | `LINTSURE_LOOP_SAME` | 5 | How many identical calls in a row count as a loop. The lowest is 2. |

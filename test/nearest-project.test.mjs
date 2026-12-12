@@ -103,3 +103,17 @@ test("memory never describes one project with another's colours, components or f
   assert.ok(!/CartButton|DocsSidebar|PostCard|shopred|formatShopPrice|What this project already has/.test(said), said);
   rmSync(top, { recursive: true, force: true });
 });
+
+// After `lintsure send` saves an accepted key, every later agent session is connected without LINTSURE_API_KEY in its
+// shell. A key in the shell still wins, and with no saved file nothing changes.
+test("hooks use the key lintsure send saved", () => {
+  const cfg = mkdtempSync(join(tmpdir(), "ls-cfg-")), lib = new URL("../plugins/lintsure/hooks/lib.mjs", import.meta.url).href;
+  const read = (extra) => JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", `const l = await import(${JSON.stringify(lib)}); console.log(JSON.stringify([l.KEY, l.API]))`], { env: { ...process.env, LINTSURE_API_KEY: "", LINTSURE_URL: "", LINTSURE_CONFIG_DIR: cfg, ...extra }, encoding: "utf8" }));
+  assert.deepEqual(read(), ["", "https://lintsure.com"]);
+  writeFileSync(join(cfg, "credentials.json"), JSON.stringify({ key: "lsk_saved", url: "https://lintsure.com" }));
+  assert.deepEqual(read(), ["lsk_saved", "https://lintsure.com"]);
+  assert.deepEqual(read({ LINTSURE_API_KEY: "lsk_shell" }), ["lsk_shell", "https://lintsure.com"]);
+  writeFileSync(join(cfg, "credentials.json"), "not json");
+  assert.deepEqual(read(), ["", "https://lintsure.com"]);
+  rmSync(cfg, { recursive: true, force: true });
+});

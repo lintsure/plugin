@@ -8,15 +8,13 @@
 //   Everything else is stored and the user gets one short note. Clean runs are silent. Any error is silent.
 // Turn it off with LINTSURE_HOOK=off.
 import { execFileSync, execSync } from "node:child_process";
-import { activity, project, wsRules, state, report, useSession } from "./lib.mjs";
+import { activity, project, wsRules, state, report, useSession, API, KEY } from "./lib.mjs";
 import { resolve, relative, sep } from "node:path";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 
 const ENGINE = "lintsure@0.3.24";
-const API = (process.env.LINTSURE_URL || "https://lintsure.com").replace(/\/$/, "");
-const KEY = process.env.LINTSURE_API_KEY || "";
 const CODE = /\.(m?[jt]sx?|cjs|py|rb|go|rs|java|kt|php|cs|sql|ya?ml|toml|json|tf|sh|env\.example|vue|svelte|astro)$/i;
 
 const quiet = () => process.exit(0);
