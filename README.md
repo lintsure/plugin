@@ -66,7 +66,7 @@ In Grok Build the guards still block a risky command or edit (an "ask" becomes a
 
 If a guard misbehaves in any of these agents, [open an issue](https://github.com/lintsure/plugin/issues).
 
-**Local (no account):** that's it. Without a key (`LINTSURE_API_KEY`, or one saved by `lintsure send`), nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Drift Guard's package check looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`).
+**Local (no account):** that's it. Without a key (`LINTSURE_API_KEY`, or one saved by `lintsure send`), nothing goes to lintsure.com: no rules sync, no reports, no connection to the hosted workspace. Your rules come from `.lintsure/rules.yml` in your repo. The only things that leave your machine are the ones any npm user already does: `npx` downloads the engine, and Drift Guard's package check looks up the name and version of a package your agent adds on npm and OSV (turn that off with `LINTSURE_PACKAGES=offline`). Once a day, at the start of a session, the plugin reads its own `plugin.json` from GitHub (raw.githubusercontent.com, nothing sent but the request) to tell you when a newer version is out. It never updates itself. Turn that off with `LINTSURE_UPDATE_CHECK=off`.
 
 **Hosted workspace (in development):** set your key (create one at lintsure.com/app/keys) before starting Claude Code, and add the workspace connector:
 
@@ -86,6 +86,7 @@ Once `lintsure send --yes` has run with that key and the workspace accepted it, 
 | `LINTSURE_DRIFT`, `LINTSURE_DANGER`, `LINTSURE_THREAT`, `LINTSURE_LOOP` | on | `off` turns off that one guard. `LINTSURE_DRIFT=off` also turns off Memory. |
 | `LINTSURE_LOOP_SAME` | 5 | How many identical calls in a row count as a loop. The lowest is 2. |
 | `LINTSURE_PACKAGES` | online | `offline` stops the lookup of new packages on npm and OSV. |
+| `LINTSURE_UPDATE_CHECK` | on | `off` stops the once-a-day look at GitHub for a newer plugin version. |
 | `LINTSURE_ACTIVITY` | on | `off` stops writing `.lintsure/activity.jsonl`. |
 | `LINTSURE_MEMORY_CHARS` | 3500 | How long Memory may get before lists are shortened to "(+N more)". |
 | `LINTSURE_RECORD` | off | `1` saves each hook input (paths relative, keys masked) to `.lintsure/replay/inbox.jsonl`, for the guard replay test in `scripts/replay.mjs`. |
