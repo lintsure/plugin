@@ -77,7 +77,7 @@ test("a newer plugin on GitHub is mentioned; same, older, off and unreachable sa
   try {
     const check = (path, extra = {}) => run("remember.mjs", { LINTSURE_UPDATE_CHECK: "on", LINTSURE_UPDATE_URL: `${gh.url}${path}`, ...extra }, randomUUID());
     const out = await check("/newer");
-    assert.match(out, new RegExp(`Lintsure plugin 99\\.0\\.0 is out \\(you run ${VERSION.replace(/\./g, "\\.")}\\)\\..*offer to update`));
+    assert.ok(out.includes(`Lintsure plugin 99.0.0 is out (you run ${VERSION}).`) && /offer to update/.test(out), out);
     for (const p of ["/same", "/older"]) assert.doesNotMatch(await check(p), /is out/);
     const before = gh.seen.length;
     assert.doesNotMatch(await check("/newer", { LINTSURE_UPDATE_CHECK: "off" }), /is out/);
