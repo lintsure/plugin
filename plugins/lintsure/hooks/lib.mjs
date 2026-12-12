@@ -226,7 +226,7 @@ export async function report(body) {
   const { root: _root, corrected: _corrected, ...rest } = body;
   const events = (body.events || []).map(({ rule: _rule, ...e }) => (isPrivate(root, e.file) ? { ...e, file: undefined, line: undefined, detail: "A catch in a file marked private." } : placed(e)));
   try {
-    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION }), signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${API}/api/v1/drift`, { method: "POST", headers: H(), redirect: "error", body: JSON.stringify({ ...rest, events, session: SESSION, agent: agentName() }), signal: AbortSignal.timeout(3000) });
     return r.ok ? (await r.json()).ids || [] : [];
   } catch { return []; }
 }
