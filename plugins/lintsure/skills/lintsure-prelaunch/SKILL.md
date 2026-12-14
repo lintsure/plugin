@@ -13,7 +13,7 @@ Use this once, at a shipping moment. It reports what Lintsure's checks found; it
 2. If the `lintsure-workspace` connector is available, call `lintsure_get_decisions` and leave out decided findings.
 3. Give the user a short summary:
    - High findings first, each as title, file:line and the fix. Offer to fix them one by one.
-   - Then a count of medium and low findings, and the frameworks they map to.
+   - Then a count of medium and low findings.
    - One line on what the scan does not cover (for example: business logic, infrastructure, anything outside this repo).
 4. Report the scan with `lintsure_report_scan` (commit, check ids that ran, findings metadata, never code).
 5. After fixes, scan the changed files again and report again, so the workspace marks the fixes as verified.
