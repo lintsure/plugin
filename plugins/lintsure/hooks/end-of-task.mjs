@@ -49,19 +49,22 @@ async function main() {
   const high = fresh.filter((f) => f.severity === "high");
   // Check before calling it a problem (GitHub's lesson: findings with fixes, checked first). A Partial finding carries what
   // Lintsure couldn't see; an exact change is offered when the rule has one.
-  const line = (f) => `- ${f.title} (${f.file}${f.line ? `:${f.line}` : ""}): ${f.fix}`
-    + (f.status === "partial" && f.unseen ? `
-  Check first: ${f.unseen}` : "")
-    + (f.patch ? `
-  Exact change: ${f.patch.old == null ? `add before line ${f.patch.line}` : `line ${f.patch.line} becomes`} ${JSON.stringify(f.patch.text.trim())}` : "");
+  // Plain and short: where, what, the fix. No frameworks or compliance wording; the user wants the issue and the fix.
+  const where = (f) => `${f.file}${f.line ? `:${f.line}` : ""}`;
+  const line = (f) => `${where(f)}  ${f.title}\n  Fix: ${f.fix}`
+    + (f.status === "partial" && f.unseen ? `\n  Check first: ${f.unseen}` : "")
+    + (f.patch ? `\n  Change: ${f.patch.old == null ? `add before line ${f.patch.line}` : `line ${f.patch.line} becomes`} ${JSON.stringify(f.patch.text.trim())}` : "");
+  const list = (fs) => fs.slice(0, 3).map(line).join("\n") + (fs.length > 3 ? `\n…and ${fs.length - 3} more.` : "");
+  const n = (fs) => `${fs.length} issue${fs.length > 1 ? "s" : ""}`;
   if (high.length) {
     say({
       decision: "block",
-      reason: `Lintsure found ${high.length} high-severity issue${high.length > 1 ? "s" : ""} in files you changed:\n${high.slice(0, 3).map(line).join("\n")}${high.length > 3 ? `\n…and ${high.length - 3} more (run the lintsure scan tool).` : ""}\nFor each one marked "Check first", read the code around it: if it isn't a real problem, say so in one line with the reason and leave the code alone. Fix the real ones now if it's quick and safe, or tell the user what you found and why you left it. Don't loop on this.`,
+      reason: `Lintsure found ${n(high)} in the code you just changed:\n${list(high)}\nFix ${high.length > 1 ? "them" : "it"} now. Then tell the user in one line per issue what you changed. If one is not a real problem, say why in one line and leave the code. Don't fix or mention anything else Lintsure reports, and don't mention frameworks or compliance.`,
+      systemMessage: `Lintsure found ${n(high)}:\n${list(high)}\nClaude is fixing ${high.length > 1 ? "them" : "it"} now.`,
     });
   }
-  // Not risky: stored in the workspace (when a key is set), and one short note for the user, no interruption.
-  say({ systemMessage: `Lintsure stored ${fresh.length} issue${fresh.length > 1 ? "s" : ""} from this session${KEY ? " in your workspace" : ""} (for example: ${fresh[0].title}, ${fresh[0].file}). Want to take a look? Ask Claude to "show the Lintsure findings".` });
+  // Not urgent: tell the user, don't interrupt Claude.
+  say({ systemMessage: `Lintsure found ${n(fresh)}:\n${list(fresh)}\nTo fix: ask Claude "fix what Lintsure found".` });
 }
 
 /** Scans one project and returns the findings on files this session changed there that were not raised before. */

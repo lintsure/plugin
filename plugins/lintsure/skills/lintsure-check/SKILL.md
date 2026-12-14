@@ -30,6 +30,8 @@ Don't run it for copy edits, styling, tests or docs. Don't scan the whole projec
 3. Anything else: tell the user in one line per finding (title, file:line, the fix). At most three. Don't paste the whole report.
 4. Never accept or dismiss a finding yourself. If the user says it's fine, record it with `lintsure_update_finding` (status `accepted` or `dismissed`) and their reason.
 5. If nothing is found, say nothing about Lintsure.
+6. "Fix what Lintsure found" means the findings in code. Leave repo housekeeping (Dependabot, SBOM, SECURITY.md) and items outside code alone unless the user names them.
+7. Keep replies plain: the issue, where, the fix, what you changed. Don't mention frameworks, compliance, readiness or rule counts unless the user asks.
 
 ## Report the scan
 
